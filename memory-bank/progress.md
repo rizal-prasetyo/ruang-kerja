@@ -60,3 +60,12 @@ Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (m
 - [x] Tampilan Kanban nyaman digunakan pada desktop dan ponsel (termasuk lebar `390 px` dan `320 px`) tanpa overflow horizontal, serta dapat dibaca secara offline dari snapshot terakhir dengan aksi tulis dinonaktifkan.
 
 Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (4/4 lolos), pengujian Chromium interaktif pada database SQLite terpisah (pindah tab ke Kanban, 5 kolom utuh di 1440 px, drag-and-drop dengan sorotan target + pencatatan otomatis ke Timeline, pindah status lewat menu aksi kartu, tombol `+` per kolom mempra-pilih status di dialog, filter 1 kolom + tombol `Semua kolom`, mode offline baca-saja, nol exception konsol), serta inspeksi tangkapan layar produksi pada 1440 px, 390 px, dan 320 px tanpa overflow horizontal.
+
+## Tahap 6 · Filter periode tanggal & komponen UI menyeluruh
+
+- [x] Kontrol **Filter periode tanggal** tersedia di toolbar `/` berbasis komponen Popover + kalender kustom, dengan preset cepat (`Semua periode`, `Hari ini`, `7 hari terakhir`, `30 hari terakhir`, `Bulan ini`) dan pilihan rentang tanggal kustom (`Dari – Sampai`).
+- [x] Pada tampilan **Daftar** dan **Kanban**, pengguna dapat memilih dasar tanggal (`Tanggal dibuat` atau `Tenggat`) di dalam popover filter; pada tampilan **Timeline**, filter otomatis menyaring aktivitas berdasarkan **Tanggal aktivitas**.
+- [x] Filter periode tanggal dapat dikombinasikan dengan pencarian, filter status, dan filter user, menampilkan pil filter aktif yang dapat dihapus satu klik, serta tetap berjalan di mode baca offline.
+- [x] Seluruh elemen form dan kontrol UI pada fitur utama berbasis komponen `src/components/ui/` (Radix `Select` untuk status, `DatePicker` kalender untuk tenggat, Radix `Checkbox`, `ToggleGroup`, `Progress`, `Table`, `Textarea`, `Button`, `Badge`, dan komponen feedback) tanpa elemen kontrol HTML native.
+
+Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (4/4 lolos), audit grep memastikan nol kontrol HTML native di `src/components/*.tsx`, serta pengujian Chromium interaktif & inspeksi tangkapan layar pada 1440 px dan 320 px (preset `7 hari terakhir`, perpindahan dasar `Tanggal dibuat` ↔ `Tenggat`, mode adaptif `Berdasarkan tanggal aktivitas` pada Timeline, rentang kalender kustom, reset pil filter, Radix `Select` + `DatePicker` kalender + `Checkbox` di dalam dialog pekerjaan, nol overflow horizontal, dan nol error konsol).

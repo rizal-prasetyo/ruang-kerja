@@ -76,11 +76,44 @@ export function sameIdSet(a: string[], b: string[]): boolean {
   return sortedA.every((value, index) => value === sortedB[index]);
 }
 
+const graphemeSegmenter = typeof Intl !== "undefined" && "Segmenter" in Intl
+  ? new Intl.Segmenter("id", { granularity: "grapheme" })
+  : null;
+const nameSuffixes = new Set(["jr", "sr", "ii", "iii", "iv"]);
+const hasLetterOrDigit = /[\p{L}\p{N}]/u;
+
+function firstGrapheme(text: string): string {
+  if (graphemeSegmenter) {
+    for (const seg of graphemeSegmenter.segment(text)) return seg.segment;
+  }
+  return Array.from(text)[0] ?? "";
+}
+
+function firstTwoGraphemes(text: string): string {
+  if (graphemeSegmenter) {
+    let out = "";
+    let count = 0;
+    for (const seg of graphemeSegmenter.segment(text)) {
+      out += seg.segment;
+      count += 1;
+      if (count >= 2) break;
+    }
+    return out;
+  }
+  return Array.from(text).slice(0, 2).join("");
+}
+
 export function userInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  if (parts.length === 1) return parts[0].slice(0, 2).toLocaleUpperCase("id");
-  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toLocaleUpperCase("id");
+  const rawParts = name.trim().split(/\s+/).filter(Boolean);
+  if (!rawParts.length) return "?";
+  const meaningful = rawParts.filter((part) => hasLetterOrDigit.test(part));
+  const base = meaningful.length ? meaningful : rawParts;
+  const cleaned = base.length > 1
+    ? base.filter((part, idx) => idx === 0 || !nameSuffixes.has(part.replace(/\.+$/, "").toLowerCase()))
+    : base;
+  const parts = cleaned.length ? cleaned : base;
+  if (parts.length === 1) return firstTwoGraphemes(parts[0]).toLocaleUpperCase("id");
+  return `${firstGrapheme(parts[0])}${firstGrapheme(parts[parts.length - 1])}`.toLocaleUpperCase("id");
 }
 
 export function userTone(id: string): number {

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRef, useState, type DragEvent } from "react";
 import {
-  CalendarDays, Check, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, GripVertical,
+  CalendarDays, Check, ChevronDown, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, GripVertical,
   MoreHorizontal, Plus, Trash2, UserRound, Users,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator,
@@ -15,6 +16,7 @@ import { UserAvatar, UserChipList } from "@/components/user-chips";
 import { localDateKey, statusLabels, statuses, type Status, type UserSummary, type Work } from "@/lib/work";
 
 const statusIcons = { todo: Circle, doing: CirclePlay, pending: CirclePause, done: CircleCheck, canceled: CircleX };
+const MOBILE_COLUMN_PREVIEW = 5;
 const dueFormat = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 export function WorkKanban({
@@ -44,6 +46,16 @@ export function WorkKanban({
 }) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<Status | null>(null);
+  const [collapsedCols, setCollapsedCols] = useState<Partial<Record<Status, boolean>>>({});
+  const [expandedCols, setExpandedCols] = useState<Partial<Record<Status, boolean>>>({});
+
+  function toggleCollapse(status: Status) {
+    setCollapsedCols((prev) => ({ ...prev, [status]: !prev[status] }));
+  }
+
+  function toggleExpand(status: Status) {
+    setExpandedCols((prev) => ({ ...prev, [status]: !prev[status] }));
+  }
 
   const visibleStatuses: readonly Status[] = activeFilter === "all" ? statuses : [activeFilter];
   const singleColumn = visibleStatuses.length === 1;
@@ -99,17 +111,20 @@ export function WorkKanban({
   }
 
   return (
-    <div className="kanban-board-scroll">
+    <div className="kanban-board-scroll" tabIndex={0} role="region" aria-label="Papan Kanban">
       <div className={`kanban-board${singleColumn ? " kanban-board-single" : ""}`}>
         {visibleStatuses.map((status) => {
           const Icon = statusIcons[status];
           const items = grouped[status];
           const isDropTarget = dragOverStatus === status && draggedItem?.status !== status;
+          const isCollapsed = !!collapsedCols[status];
+          const isExpanded = !!expandedCols[status] || singleColumn;
+          const hiddenOnMobile = Math.max(0, items.length - MOBILE_COLUMN_PREVIEW);
 
           return (
             <section
               key={status}
-              className={`kanban-column tone-${status}${isDropTarget ? " is-drop-target" : ""}`}
+              className={`kanban-column tone-${status}${isDropTarget ? " is-drop-target" : ""}${isCollapsed ? " is-collapsed" : ""}${isExpanded ? " is-expanded" : ""}`}
               aria-labelledby={`kanban-col-${status}`}
               onDragOver={(event) => handleColumnDragOver(event, status)}
               onDragLeave={(event) => handleColumnDragLeave(event, status)}
@@ -121,9 +136,9 @@ export function WorkKanban({
                     <Icon size={15} />
                   </span>
                   <h3 id={`kanban-col-${status}`}>{statusLabels[status]}</h3>
-                  <span className="kanban-column-count" aria-label={`${items.length} pekerjaan`}>
+                  <Badge className="kanban-column-count" aria-label={`${items.length} pekerjaan`}>
                     {items.length}
-                  </span>
+                  </Badge>
                 </div>
                 <div className="kanban-column-actions">
                   {singleColumn && (
@@ -136,8 +151,9 @@ export function WorkKanban({
                       Semua kolom
                     </Button>
                   )}
-                  <button
-                    type="button"
+                  <Button
+                    variant="unstyled"
+                    size="none"
                     className="kanban-add-btn"
                     disabled={busy}
                     aria-label={`Tambah pekerjaan di ${statusLabels[status]}`}
@@ -145,7 +161,18 @@ export function WorkKanban({
                     onClick={(event) => onAddInStatus(status, event.currentTarget)}
                   >
                     <Plus size={15} aria-hidden="true" />
-                  </button>
+                  </Button>
+                  <Button
+                    variant="unstyled"
+                    size="none"
+                    className="kanban-collapse-btn"
+                    aria-expanded={!isCollapsed}
+                    aria-controls={`kanban-list-${status}`}
+                    aria-label={`${isCollapsed ? "Buka" : "Lipat"} kolom ${statusLabels[status]}`}
+                    onClick={() => toggleCollapse(status)}
+                  >
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </Button>
                 </div>
               </header>
 
@@ -156,30 +183,42 @@ export function WorkKanban({
               )}
 
               {items.length > 0 ? (
-                <ul className="kanban-cards">
-                  {items.map((item) => {
-                    const overdue = !!todayKey && item.status !== "done" && item.status !== "canceled" && !!item.dueDate && item.dueDate < todayKey;
-                    return (
-                      <li key={item.id}>
-                        <KanbanCard
-                          item={item}
-                          users={users}
-                          busy={busy}
-                          overdue={overdue}
-                          dragging={draggingId === item.id}
-                          onDragStart={(event) => handleDragStart(event, item)}
-                          onDragEnd={handleDragEnd}
-                          onStatus={(next) => onStatus(item, next)}
-                          onToggleAssignee={(userId) => onToggleAssignee(item, userId)}
-                          onEdit={(trigger) => onEdit(item, trigger)}
-                          onDelete={(trigger) => onDelete(item, trigger)}
-                        />
-                      </li>
-                    );
-                  })}
-                </ul>
+                <div id={`kanban-list-${status}`} className="kanban-column-body">
+                  <ul className="kanban-cards">
+                    {items.map((item) => {
+                      const overdue = !!todayKey && item.status !== "done" && item.status !== "canceled" && !!item.dueDate && item.dueDate < todayKey;
+                      return (
+                        <li key={item.id}>
+                          <KanbanCard
+                            item={item}
+                            users={users}
+                            busy={busy}
+                            overdue={overdue}
+                            dragging={draggingId === item.id}
+                            onDragStart={(event) => handleDragStart(event, item)}
+                            onDragEnd={handleDragEnd}
+                            onStatus={(next) => onStatus(item, next)}
+                            onToggleAssignee={(userId) => onToggleAssignee(item, userId)}
+                            onEdit={(trigger) => onEdit(item, trigger)}
+                            onDelete={(trigger) => onDelete(item, trigger)}
+                          />
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {hiddenOnMobile > 0 && (
+                    <Button
+                      variant="unstyled"
+                      size="none"
+                      className="kanban-more-btn"
+                      onClick={() => toggleExpand(status)}
+                    >
+                      {isExpanded ? "Ringkas daftar" : `Tampilkan ${hiddenOnMobile} pekerjaan lainnya`}
+                    </Button>
+                  )}
+                </div>
               ) : (
-                <div className="kanban-column-empty">
+                <div id={`kanban-list-${status}`} className="kanban-column-empty">
                   <span>{isDropTarget ? "Lepaskan di sini" : busy ? "Kosong" : "Belum ada pekerjaan"}</span>
                 </div>
               )}
@@ -233,23 +272,25 @@ function KanbanCard({
             <GripVertical size={14} />
           </span>
         )}
-        <button
-          type="button"
+        <Button
+          variant="unstyled"
+          size="none"
           className="kanban-card-title"
           onClick={(event) => onEdit(event.currentTarget)}
         >
           {item.title}
-        </button>
+        </Button>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <button
+            <Button
               ref={menuButton}
-              type="button"
+              variant="unstyled"
+              size="none"
               className="kanban-card-menu"
               aria-label={`Aksi untuk ${item.title}`}
             >
               <MoreHorizontal size={15} aria-hidden="true" />
-            </button>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => { if (menuButton.current) onEdit(menuButton.current); }}>
@@ -298,11 +339,14 @@ function KanbanCard({
       <div className="kanban-card-footer">
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <button
-              type="button"
+            <Button
+              variant="unstyled"
+              size="none"
               className="kanban-assignee-trigger"
               disabled={busy}
-              aria-label={`Ubah penanggung jawab ${item.title}: ${assignees.length ? assignees.map((user) => user.name).join(", ") : "Tanpa user"}`}
+              aria-label={assignees.length
+                ? `${assignees.map((user) => user.name).join(", ")} — ubah penanggung jawab ${item.title}`
+                : `Pilih user untuk ${item.title}`}
             >
               {assignees.length ? (
                 <UserChipList users={assignees} limit={1} />
@@ -311,7 +355,7 @@ function KanbanCard({
                   <UserRound size={12} aria-hidden="true" />Pilih user
                 </span>
               )}
-            </button>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="user-menu-content">
             <DropdownMenuLabel className="menu-label">Penanggung jawab</DropdownMenuLabel>

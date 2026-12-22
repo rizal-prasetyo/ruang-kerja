@@ -58,6 +58,7 @@ Ringkasan operasional berupa jumlah per status dan rasio selesai. Impor dan eksp
 
 4. Mode Card pada Timeline, Master User (`/users`), penugasan multi-user, filter user, dan riwayat penanggung jawab.
 5. Tampilan papan Kanban lima kolom (termasuk Batal) dengan drag-and-drop, pemindahan status aksesibel, dan pengurutan per kolom.
+6. Filter periode tanggal adaptif (preset cepat + kalender rentang kustom) serta standardisasi seluruh elemen UI berbasis komponen (`src/components/ui/`).
 
 ## 9. Timeline aktivitas pekerjaan
 
@@ -110,4 +111,15 @@ Sebagai pengguna, saya dapat memantau sebaran pekerjaan per status dalam bentuk 
 - Setiap kartu menampilkan judul (dapat diklik untuk membuka detail/edit), cuplikan catatan bila ada, penanggung jawab dengan menu ubah cepat, tenggat (dengan penanda lewat tenggat untuk status aktif), serta aksi edit dan hapus.
 - Pencarian, filter status, dan filter user berlaku pada papan Kanban (saat filter satu status aktif, papan memfokuskan kolom status tersebut).
 - Tampilan Kanban nyaman digunakan pada desktop dan ponsel (termasuk lebar `390 px` dan `320 px`) tanpa overflow horizontal, serta dapat dibaca secara offline dari snapshot terakhir dengan aksi tulis dinonaktifkan.
+
+## 13. Filter periode tanggal dan antarmuka berbasis komponen
+
+Sebagai pengguna, saya dapat menyaring pekerjaan maupun aktivitas berdasarkan periode tanggal tertentu dan berinteraksi dengan kontrol antarmuka kustom yang konsisten di semua browser.
+
+### Kriteria penerimaan
+
+- Kontrol **Filter periode tanggal** tersedia di toolbar `/` berbasis komponen Popover + kalender kustom, dengan preset cepat (`Semua periode`, `Hari ini`, `7 hari terakhir`, `30 hari terakhir`, `Bulan ini`) dan pilihan rentang tanggal kustom (`Dari – Sampai`).
+- Pada tampilan **Daftar** dan **Kanban**, pengguna dapat memilih dasar tanggal (`Tanggal dibuat` atau `Tenggat`) di dalam popover filter; pada tampilan **Timeline**, filter otomatis menyaring aktivitas berdasarkan **Tanggal aktivitas**.
+- Filter periode tanggal dapat dikombinasikan dengan pencarian, filter status, dan filter user, menampilkan pil filter aktif yang dapat dihapus satu klik, serta tetap berjalan di mode baca offline.
+- Seluruh elemen form dan kontrol UI pada fitur utama berbasis komponen `src/components/ui/` (Radix `Select` untuk status, `DatePicker` kalender untuk tenggat, Radix `Checkbox`, `ToggleGroup`, `Progress`, `Table`, `Textarea`, `Button`, `Badge`, dan komponen feedback) tanpa elemen kontrol HTML native.
 

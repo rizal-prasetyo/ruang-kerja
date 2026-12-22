@@ -103,12 +103,17 @@ export function useWork() {
 
       const remaining = (records.current ?? []).filter((item) => item.id !== id && item.id !== result?.id);
       commit(result ? [result, ...remaining] : remaining);
-      setNotice({
-        POST: "Pekerjaan ditambahkan.",
-        PUT: "Perubahan disimpan.",
-        PATCH: "Status diperbarui.",
-        DELETE: "Pekerjaan dihapus.",
-      }[method]);
+      setNotice(
+        method === "PATCH"
+          ? body && "assigneeIds" in body && !("status" in body)
+            ? "Penanggung jawab diperbarui."
+            : "Status diperbarui."
+          : {
+              POST: "Pekerjaan ditambahkan.",
+              PUT: "Perubahan disimpan.",
+              DELETE: "Pekerjaan dihapus.",
+            }[method],
+      );
     } catch (error) {
       if (error instanceof TypeError) {
         setState("offline");

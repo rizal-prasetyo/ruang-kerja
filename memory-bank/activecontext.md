@@ -1,4 +1,4 @@
 # Konteks aktif
 
-Ruangkerja mencakup CRUD, lima status, Timeline, pencarian, urutan, SQLite, dan PWA baca offline. Mulai dari [checklist](./progress.md).
+Ruangkerja mencakup CRUD pekerjaan, lima status, Timeline (mode Ringkas & Card), Master User tanpa login di `/users`, penugasan multi-user dengan riwayat aktivitas, pencarian, filter status & user, urutan, SQLite v2, dan PWA baca offline. Mulai dari [checklist](./progress.md).
 

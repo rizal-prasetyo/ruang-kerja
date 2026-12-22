@@ -1,15 +1,18 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent, type RefObject } from "react";
-import { FilePen, Plus, Trash2 } from "lucide-react";
+import { Check, FilePen, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { isStatus, statusLabels, statuses, workLimits, type Status, type Work, type WorkInput } from "@/lib/work";
+import { UserAvatar } from "@/components/user-chips";
+import { isStatus, statusLabels, statuses, workLimits, type Status, type UserSummary, type Work, type WorkInput } from "@/lib/work";
 
 type EditorProps = {
   work?: Work;
   initialStatus: Status;
+  users: UserSummary[];
   saving: boolean;
   readOnly: boolean;
   onClose: () => void;
@@ -17,9 +20,16 @@ type EditorProps = {
   returnFocus: RefObject<HTMLElement | null>;
 };
 
-export function WorkEditor({ work, initialStatus, saving, readOnly, onClose, onSave, returnFocus }: EditorProps) {
+export function WorkEditor({ work, initialStatus, users, saving, readOnly, onClose, onSave, returnFocus }: EditorProps) {
   const [error, setError] = useState("");
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => (work?.assignees ?? []).map((user) => user.id));
   const title = readOnly ? "Detail pekerjaan" : work ? "Edit pekerjaan" : "Tambah pekerjaan";
+
+  function toggleUser(id: string) {
+    setSelectedIds((current) =>
+      current.includes(id) ? current.filter((item) => item !== id) : [...current, id],
+    );
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,6 +50,7 @@ export function WorkEditor({ work, initialStatus, saving, readOnly, onClose, onS
         status,
         notes: String(data.get("notes") ?? ""),
         dueDate: String(data.get("dueDate") ?? "") || null,
+        assigneeIds: selectedIds,
       });
       onClose();
     } catch (error) {
@@ -79,6 +90,39 @@ export function WorkEditor({ work, initialStatus, saving, readOnly, onClose, onS
                 <Input id="work-due" name="dueDate" type="date" min="0001-01-01" max="9999-12-31" defaultValue={work?.dueDate ?? ""} readOnly={readOnly} />
               </label>
             </div>
+            <fieldset className="field assignee-fieldset" disabled={readOnly}>
+              <legend>
+                Penanggung jawab <small>Opsional · bisa lebih dari 1</small>
+                {selectedIds.length > 0 && <span className="assignee-count">{selectedIds.length} dipilih</span>}
+              </legend>
+              {users.length ? (
+                <div className="assignee-picker" role="group" aria-label="Pilih penanggung jawab">
+                  {users.map((user) => {
+                    const checked = selectedIds.includes(user.id);
+                    return (
+                      <label key={user.id} className={`assignee-option${checked ? " is-selected" : ""}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleUser(user.id)}
+                          disabled={readOnly}
+                        />
+                        <UserAvatar user={user} size="xs" />
+                        <span className="assignee-option-name">{user.name}</span>
+                        <span className="assignee-check" aria-hidden="true">
+                          {checked && <Check size={12} strokeWidth={2.8} />}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="assignee-empty">
+                  <span>Belum ada user di Master User.</span>
+                  <Link href="/users" className="inline-link" onClick={onClose}>Kelola Master User</Link>
+                </div>
+              )}
+            </fieldset>
             <label className="field" htmlFor="work-notes">
               Catatan <small>Opsional</small>
               <textarea id="work-notes" className="form-control" name="notes" rows={4} maxLength={workLimits.notes}
@@ -133,4 +177,3 @@ export function DeleteWorkDialog({ work, saving, onClose, onDelete }: {
     </Dialog>
   );
 }
-

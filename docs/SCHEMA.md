@@ -7,6 +7,16 @@
 ```mermaid
 erDiagram
   WORK ||--o{ WORK_ACTIVITY : mencatat
+  WORK ||--o{ WORK_ASSIGNEE : ditugaskan
+  USERS ||--o{ WORK_ASSIGNEE : menangani
+  WORK_ACTIVITY ||--o{ WORK_ACTIVITY_USER : merekam
+  USERS ||--o{ WORK_ACTIVITY_USER : tercatat
+  USERS {
+    text id PK
+    text name UK
+    text created_at
+    text updated_at
+  }
   WORK {
     text id PK
     text title
@@ -16,26 +26,48 @@ erDiagram
     text created_at
     text updated_at
   }
+  WORK_ASSIGNEE {
+    text work_id PK, FK
+    text user_id PK, FK
+  }
   WORK_ACTIVITY {
     integer id PK
     text work_id FK
+    text kind
     text previous_status
     text status
     text occurred_at
   }
+  WORK_ACTIVITY_USER {
+    integer activity_id PK, FK
+    text user_id PK, FK
+    text direction PK
+  }
 ```
 
-Judul 1–140 karakter setelah spasi tepi dihapus. Catatan maksimal 2.000 karakter dengan default string kosong. Status adalah `todo`, `doing`, `pending`, `done`, atau `canceled`. Tenggat memakai tanggal kalender `YYYY-MM-DD` atau `null`. Waktu pembuatan dan pembaruan memakai ISO 8601 UTC. ID pekerjaan dibuat sebagai UUID oleh server.
+Judul 1–140 karakter setelah spasi tepi dihapus. Catatan maksimal 2.000 karakter dengan default string kosong. Status adalah `todo`, `doing`, `pending`, `done`, atau `canceled`. Tenggat memakai tanggal kalender `YYYY-MM-DD` atau `null`. Nama user 1–80 karakter setelah spasi tepi dihapus dan unik secara case-insensitive (`lower(name)`). Waktu pembuatan dan pembaruan memakai ISO 8601 UTC. ID pekerjaan dan user dibuat sebagai UUID oleh server.
 
-Aktivitas pembuatan memiliki status awal dan `previous_status` bernilai `null`. Perubahan status menyimpan status sebelum dan sesudah. ID aktivitas menentukan urutan ketika waktu kedua aktivitas sama. Pekerjaan lama memakai tanggal pembuatan sebagai entri awal. Penghapusan pekerjaan turut menghapus aktivitas terkait.
+`work_activity.kind` bernilai `created`, `status`, atau `assignees`. Aktivitas `created` menyimpan status awal (`previous_status = null`) dan penanggung jawab awal di `work_activity_user` dengan `direction = 'next'`. Aktivitas `status` menyimpan status sebelum dan sesudah. Aktivitas `assignees` memiliki status `null` dan menyimpan daftar penanggung jawab sebelum (`direction = 'previous'`) serta sesudah (`direction = 'next'`). ID aktivitas menentukan urutan ketika waktu dua aktivitas sama. Pekerjaan lama dari v0 memakai tanggal pembuatan sebagai entri awal. Penghapusan pekerjaan turut menghapus relasi penanggung jawab dan aktivitas terkait. Penghapusan user ditolak (`ON DELETE RESTRICT`) selama user masih terhubung pada `work_assignee` atau `work_activity_user`.
 
 ## Kontrak
 
 ```ts
 type Status = "todo" | "doing" | "pending" | "done" | "canceled";
-type WorkInput = { title: string; notes: string; status: Status; dueDate: string | null };
-type WorkActivity = { id: number; previousStatus: Status | null; status: Status; at: string };
-type Work = WorkInput & { id: string; createdAt: string; updatedAt: string; activity?: WorkActivity[] };
+type ActivityKind = "created" | "status" | "assignees";
+type User = { id: string; name: string; createdAt: string; updatedAt: string };
+type UserInput = { name: string };
+type UserSummary = User & { workCount: number; historyCount: number; canDelete: boolean };
+type WorkInput = { title: string; notes: string; status: Status; dueDate: string | null; assigneeIds?: string[] };
+type WorkActivity = {
+  id: number;
+  kind: ActivityKind;
+  previousStatus: Status | null;
+  status: Status | null;
+  previousAssignees?: User[];
+  assignees?: User[];
+  at: string;
+};
+type Work = WorkInput & { id: string; createdAt: string; updatedAt: string; assignees?: User[]; activity?: WorkActivity[] };
 ```
 
 ## API
@@ -45,12 +77,16 @@ type Work = WorkInput & { id: string; createdAt: string; updatedAt: string; acti
 | GET /api/work | — | 200 dengan daftar `Work[]` |
 | POST /api/work | `WorkInput` | 201 dengan `Work` |
 | PUT /api/work/{id} | `WorkInput` | 200 dengan `Work` |
-| PATCH /api/work/{id} | `{ status }` | 200 dengan `Work` |
+| PATCH /api/work/{id} | `{ status?, assigneeIds? }` | 200 dengan `Work` |
 | DELETE /api/work/{id} | — | 204 tanpa body |
+| GET /api/users | — | 200 dengan daftar `UserSummary[]` |
+| POST /api/users | `UserInput` | 201 dengan `UserSummary` |
+| PUT /api/users/{id} | `UserInput` | 200 dengan `UserSummary` |
+| DELETE /api/users/{id} | — | 204 tanpa body |
 
-Error berbentuk `{ "error": "Pesan yang dapat ditindaklanjuti" }`. Input tidak valid menghasilkan 400, permintaan lintas origin dari browser menghasilkan 403, target yang hilang menghasilkan 404, dan tipe konten selain JSON menghasilkan 415.
+Error berbentuk `{ "error": "Pesan yang dapat ditindaklanjuti" }`. Input tidak valid menghasilkan 400, permintaan lintas origin dari browser menghasilkan 403, target yang hilang menghasilkan 404, duplikasi nama user atau penghapusan user yang masih terkait pekerjaan/riwayat menghasilkan 409, dan tipe konten selain JSON menghasilkan 415.
 
-Respons API menyertakan larik aktivitas. Snapshot browser dari versi awal dapat belum memiliki kolom tersebut.
+Respons API menyertakan larik `assignees` dan `activity` (lengkap dengan `kind` dan penanggung jawab pada aktivitas). Jika `assigneeIds` tidak dikirim pada `PUT /api/work/{id}`, penanggung jawab yang sudah ada dipertahankan. Snapshot browser dari versi awal dapat belum memiliki kolom tersebut.
 
 ## Data contoh
 

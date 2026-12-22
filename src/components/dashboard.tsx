@@ -1,23 +1,28 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownUp, CalendarDays, Check, ChevronDown, ChevronRight, Circle, CircleAlert, CircleCheck, CirclePause,
-  CirclePlay, CircleX, ClipboardList, FilePen, History, ListTodo, MoreHorizontal, Plus, Search, Trash2, WifiOff, X,
+  CirclePlay, CircleX, ClipboardList, FilePen, History, LayoutGrid, List, ListTodo, MoreHorizontal, Plus, Search,
+  Trash2, UserRound, Users, WifiOff, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator, DropdownMenuLabel,
-  DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuItemIndicator,
+  DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { InstallApp } from "@/components/install-app";
+import { UserAvatar, UserChipList } from "@/components/user-chips";
 import { DeleteWorkDialog, WorkEditor } from "@/components/work-dialog";
-import { WorkTimeline } from "@/components/work-timeline";
+import { WorkTimeline, type TimelineMode } from "@/components/work-timeline";
+import { useUsers } from "@/components/use-users";
 import { useWork } from "@/components/use-work";
-import { localDateKey, statusLabels, statuses, type Status, type Work } from "@/lib/work";
+import { localDateKey, statusLabels, statuses, type Status, type UserSummary, type Work } from "@/lib/work";
 
 type Filter = "all" | Status;
+type UserFilter = "all" | "unassigned" | string;
 type Sort = keyof typeof sortLabels;
 type EditState = { work?: Work; initialStatus: Status };
 
@@ -57,10 +62,13 @@ function HeroArtwork() {
 
 export function Dashboard() {
   const { work, state, saving, notice, mutate, refresh } = useWork();
+  const { users, refresh: refreshUsers } = useUsers();
   const [filter, setFilter] = useState<Filter>("all");
+  const [userFilter, setUserFilter] = useState<UserFilter>("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("newest");
   const [view, setView] = useState<"list" | "timeline">("list");
+  const [timelineMode, setTimelineMode] = useState<TimelineMode>("compact");
   const [editor, setEditor] = useState<EditState>();
   const [deleting, setDeleting] = useState<Work>();
   const [actionError, setActionError] = useState("");
@@ -75,7 +83,14 @@ export function Dashboard() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("view") === "timeline") setView("timeline");
+    if (params.get("mode") === "card") setTimelineMode("card");
+  }, []);
+
   const list = work ?? [];
+  const userList = users ?? [];
   const ready = state === "ready";
   const busy = saving || !ready;
   const counts = { todo: 0, doing: 0, pending: 0, done: 0, canceled: 0 };
@@ -83,10 +98,21 @@ export function Dashboard() {
 
   const percent = list.length ? Math.round(counts.done / list.length * 100) : 0;
   const searchTerm = query.trim().toLocaleLowerCase("id");
-  const visible = list.filter((item) =>
-    (filter === "all" || item.status === filter) &&
-    (!searchTerm || [item.title, item.notes].some((text) => text.toLocaleLowerCase("id").includes(searchTerm))),
-  );
+  const selectedUser = userFilter !== "all" && userFilter !== "unassigned"
+    ? userList.find((user) => user.id === userFilter)
+    : undefined;
+
+  const visible = list.filter((item) => {
+    if (filter !== "all" && item.status !== filter) return false;
+    const assignees = item.assignees ?? [];
+    if (userFilter === "unassigned" && assignees.length > 0) return false;
+    if (userFilter !== "all" && userFilter !== "unassigned" && !assignees.some((user) => user.id === userFilter)) {
+      return false;
+    }
+    if (!searchTerm) return true;
+    return [item.title, item.notes, ...assignees.map((user) => user.name)]
+      .some((text) => text.toLocaleLowerCase("id").includes(searchTerm));
+  });
   if (view === "list") visible.sort((a, b) => sortWork(a, b, sort));
 
   function selectFilter(next: Filter) {
@@ -109,36 +135,74 @@ export function Dashboard() {
     }
   }
 
-  const emptyTitle = searchTerm ? "Pekerjaan tidak ditemukan" : filter === "all" ? "Belum ada pekerjaan" : "Belum ada pekerjaan dengan status ini";
+  async function toggleAssignee(item: Work, userId: string) {
+    if (busy) return;
+    setActionError("");
+    const current = (item.assignees ?? []).map((user) => user.id);
+    const next = current.includes(userId)
+      ? current.filter((id) => id !== userId)
+      : [...current, userId];
+    try {
+      await mutate("PATCH", item.id, { assigneeIds: next });
+      void refreshUsers();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Penanggung jawab gagal diperbarui. Coba lagi.");
+    }
+  }
+
+  const hasFilters = filter !== "all" || userFilter !== "all";
+  const emptyTitle = searchTerm ? "Pekerjaan tidak ditemukan" :
+    list.length === 0 ? "Belum ada pekerjaan" : "Tidak ada pekerjaan yang cocok";
   const emptyDescription = searchTerm ? "Coba kata kunci lain atau hapus pencarian." :
-    filter === "all" ? "Tambahkan pekerjaan pertama untuk mulai mencatat progres." : "Pilih status lain untuk melihat pekerjaan yang tersedia.";
+    list.length === 0 ? "Tambahkan pekerjaan pertama untuk mulai mencatat progres." :
+      "Ubah filter status atau penanggung jawab untuk melihat pekerjaan lain.";
+  const userFilterLabel = userFilter === "all" ? "Semua user" :
+    userFilter === "unassigned" ? "Tanpa user" : (selectedUser?.name ?? "User");
 
   return (
     <div className="workspace">
       <a className="skip-link" href="#work-list">Lewati ke daftar pekerjaan</a>
       <aside className="sidebar">
-        <button className="brand" onClick={() => { selectFilter("all"); setQuery(""); }}>
+        <button className="brand" onClick={() => { selectFilter("all"); setUserFilter("all"); setQuery(""); }}>
           <img src="/logo.svg" width="38" height="38" alt="" />
           <span>Ruangkerja</span>
         </button>
         <div className="sidebar-body">
-          <nav className="navigation" aria-label="Filter pekerjaan">
-            <p className="nav-label">Pekerjaan</p>
-            <button type="button" aria-pressed={filter === "all"} className="nav-choice nav-all" onClick={() => selectFilter("all")}>
-              <ListTodo size={19} aria-hidden="true" />
-              <span>Semua pekerjaan</span><span className="nav-count">{work ? list.length : "–"}</span>
-            </button>
-            <div className="nav-statuses">
-              {statuses.map((status) => {
-                const Icon = statusIcons[status];
-                return <button type="button" key={status} aria-pressed={filter === status}
-                  className={`nav-choice tone-${status}`} onClick={() => selectFilter(status)}>
-                  <Icon size={18} aria-hidden="true" /><span>{statusLabels[status]}</span>
-                  <span className="nav-count">{work ? counts[status] : "–"}</span>
-                </button>;
-              })}
-            </div>
-          </nav>
+          <div className="sidebar-nav-groups">
+            <nav className="navigation navigation-pages" aria-label="Menu utama">
+              <p className="nav-label">Menu</p>
+              <div className="nav-pages">
+                <Link className="nav-choice" href="/" aria-current="page">
+                  <ListTodo size={18} aria-hidden="true" />
+                  <span>Pekerjaan</span>
+                  <span className="nav-count">{work ? list.length : "–"}</span>
+                </Link>
+                <Link className="nav-choice" href="/users">
+                  <Users size={18} aria-hidden="true" />
+                  <span>Master User</span>
+                  <span className="nav-count">{users ? userList.length : "–"}</span>
+                </Link>
+              </div>
+            </nav>
+
+            <nav className="navigation" aria-label="Filter pekerjaan">
+              <p className="nav-label">Filter status</p>
+              <button type="button" aria-pressed={filter === "all"} className="nav-choice nav-all" onClick={() => selectFilter("all")}>
+                <ClipboardList size={18} aria-hidden="true" />
+                <span>Semua status</span><span className="nav-count">{work ? list.length : "–"}</span>
+              </button>
+              <div className="nav-statuses">
+                {statuses.map((status) => {
+                  const Icon = statusIcons[status];
+                  return <button type="button" key={status} aria-pressed={filter === status}
+                    className={`nav-choice tone-${status}`} onClick={() => selectFilter(status)}>
+                    <Icon size={18} aria-hidden="true" /><span>{statusLabels[status]}</span>
+                    <span className="nav-count">{work ? counts[status] : "–"}</span>
+                  </button>;
+                })}
+              </div>
+            </nav>
+          </div>
           <div className="sidebar-progress">
             <div className="progress-name"><CircleCheck size={16} aria-hidden="true" />Progres keseluruhan</div>
             <div className="progress-track" role="progressbar" aria-label="Pekerjaan selesai" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
@@ -157,6 +221,12 @@ export function Dashboard() {
             <InstallApp />
           </div>
         </header>
+        <div className="mobile-nav-bar">
+          <nav className="mobile-nav" aria-label="Pindah halaman">
+            <Link href="/" className="mobile-nav-link" aria-current="page">Pekerjaan</Link>
+            <Link href="/users" className="mobile-nav-link">Master User</Link>
+          </nav>
+        </div>
         <main className="page-content">
           <section className="hero" aria-labelledby="main-heading">
             <div className="hero-copy">
@@ -199,7 +269,7 @@ export function Dashboard() {
                 <span>{state === "offline"
                   ? (work ? "Server tidak terhubung. Menampilkan daftar terakhir yang tersimpan." : "Server tidak terhubung. Daftar belum tersimpan di browser ini.")
                   : "Daftar gagal dimuat. Coba sambungkan kembali ke penyimpanan."}</span>
-                <Button size="sm" variant="outline" onClick={() => void refresh()}>Coba lagi</Button>
+                <Button size="sm" variant="outline" onClick={() => { void refresh(); void refreshUsers(); }}>Coba lagi</Button>
               </div>
             )}
             {actionError && <p className="status-banner" role="alert"><CircleAlert size={18} />{actionError}</p>}
@@ -214,6 +284,16 @@ export function Dashboard() {
                     <History size={16} aria-hidden="true" />Timeline
                   </button>
                 </div>
+                {view === "timeline" && (
+                  <div className="view-switch timeline-switch" role="group" aria-label="Mode tampilan timeline">
+                    <button type="button" aria-pressed={timelineMode === "compact"} onClick={() => setTimelineMode("compact")}>
+                      <List size={15} aria-hidden="true" />Ringkas
+                    </button>
+                    <button type="button" aria-pressed={timelineMode === "card"} onClick={() => setTimelineMode("card")}>
+                      <LayoutGrid size={15} aria-hidden="true" />Card
+                    </button>
+                  </div>
+                )}
                 <div className="search-box">
                   <Search size={17} aria-hidden="true" />
                   <Input aria-label="Cari pekerjaan" placeholder="Cari pekerjaan…" type="search" value={query}
@@ -224,6 +304,44 @@ export function Dashboard() {
                     onClick={() => selectFilter("all")} aria-label={`Hapus filter ${statusLabels[filter]}`}>
                     {statusLabels[filter]}<X size={14} aria-hidden="true" />
                   </button>}
+                  {userFilter !== "all" && <button type="button" className="filter-pill filter-pill-user"
+                    onClick={() => setUserFilter("all")} aria-label={`Hapus filter user ${userFilterLabel}`}>
+                    <UserRound size={13} aria-hidden="true" />
+                    <span className="filter-pill-text">{userFilterLabel}</span>
+                    <X size={14} aria-hidden="true" />
+                  </button>}
+                  <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm" aria-label={`Filter user: ${userFilterLabel}`} className="sort-button">
+                        <Users aria-hidden="true" /><span className="user-filter-text">{userFilterLabel}</span><ChevronDown className="sort-caret" aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="user-menu-content">
+                      <DropdownMenuLabel className="menu-label">Filter penanggung jawab</DropdownMenuLabel>
+                      <DropdownMenuRadioGroup value={userFilter} onValueChange={(value) => setUserFilter(value)}>
+                        <DropdownMenuRadioItem value="all">
+                          Semua user<DropdownMenuItemIndicator className="menu-indicator"><Check size={15} /></DropdownMenuItemIndicator>
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="unassigned">
+                          Tanpa user<DropdownMenuItemIndicator className="menu-indicator"><Check size={15} /></DropdownMenuItemIndicator>
+                        </DropdownMenuRadioItem>
+                        {userList.length > 0 && <DropdownMenuSeparator className="menu-separator" />}
+                        {userList.map((user) => (
+                          <DropdownMenuRadioItem key={user.id} value={user.id}>
+                            <UserAvatar user={user} size="xs" />
+                            <span className="menu-user-name">{user.name}</span>
+                            <DropdownMenuItemIndicator className="menu-indicator"><Check size={15} /></DropdownMenuItemIndicator>
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                      <DropdownMenuSeparator className="menu-separator" />
+                      <DropdownMenuItem asChild>
+                        <Link href="/users" className="menu-manage-link">
+                          <Users size={15} aria-hidden="true" />Kelola Master User
+                        </Link>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                   {view === "list" && <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline" size="sm" aria-label={`Urutkan pekerjaan: ${sortLabels[sort]}`} className="sort-button">
@@ -250,19 +368,25 @@ export function Dashboard() {
                   {[1, 2, 3].map((row) => <div className="skeleton-row" key={row}><i /><i /><i /></div>)}
                 </div>
               ) : visible.length && view === "timeline" ? (
-                <WorkTimeline work={visible} onOpen={openEditor} />
+                <WorkTimeline work={visible} mode={timelineMode} today={today} onOpen={openEditor} />
               ) : visible.length ? (
                 <table className="work-table">
                   <thead>
-                    <tr><th scope="col" className="completion-column"><span className="sr-only">Tandai selesai</span></th>
-                      <th scope="col">Pekerjaan</th><th scope="col" className="status-column">Status</th>
-                      <th scope="col" className="due-column">Tenggat</th><th scope="col" className="action-column"><span className="sr-only">Aksi</span></th></tr>
+                    <tr>
+                      <th scope="col" className="completion-column"><span className="sr-only">Tandai selesai</span></th>
+                      <th scope="col">Pekerjaan</th>
+                      <th scope="col" className="assignee-column">User</th>
+                      <th scope="col" className="status-column">Status</th>
+                      <th scope="col" className="due-column">Tenggat</th>
+                      <th scope="col" className="action-column"><span className="sr-only">Aksi</span></th>
+                    </tr>
                   </thead>
                   <tbody>
                     {visible.map((item) => (
-                      <WorkRow key={item.id} item={item} busy={busy}
+                      <WorkRow key={item.id} item={item} users={userList} busy={busy}
                         overdue={!!today && item.status !== "done" && item.status !== "canceled" && !!item.dueDate && item.dueDate < localDateKey(today)}
                         onStatus={(status) => void updateStatus(item, status)}
+                        onToggleAssignee={(userId) => void toggleAssignee(item, userId)}
                         onEdit={(trigger) => openEditor(item, trigger)}
                         onDelete={(trigger) => { returnFocus.current = trigger; setDeleting(item); }} />
                     ))}
@@ -279,28 +403,37 @@ export function Dashboard() {
                   </div>
                   <h3>{work ? emptyTitle : "Daftar belum tersedia"}</h3>
                   <p>{work ? emptyDescription : "Coba lagi setelah server terhubung."}</p>
-                  {query && <Button size="sm" variant="outline" onClick={() => setQuery("")}>Hapus pencarian</Button>}
+                  {(query || hasFilters) && (
+                    <Button size="sm" variant="outline" onClick={() => { setQuery(""); selectFilter("all"); setUserFilter("all"); }}>
+                      Reset pencarian & filter
+                    </Button>
+                  )}
                 </div>
               )}
               <div className="list-footer">
                 <span>{work ? `${visible.length} dari ${list.length} pekerjaan` : "—"}</span>
-                {filter === "all" && <span className="footer-filter">Semua status</span>}
+                {!hasFilters && <span className="footer-filter">Semua status & user</span>}
               </div>
             </div>
           </section>
         </main>
       </div>
 
-      {editor && <WorkEditor work={editor.work} initialStatus={editor.initialStatus} readOnly={!ready} saving={saving}
+      {editor && <WorkEditor work={editor.work} initialStatus={editor.initialStatus} users={userList} readOnly={!ready} saving={saving}
         onClose={() => { setEditor(undefined); requestAnimationFrame(() => {
           if (!returnFocus.current?.isConnected) addButton.current?.focus();
         }); }}
         returnFocus={returnFocus} onSave={async (input) => {
           setActionError("");
           await mutate(editor.work ? "PUT" : "POST", editor.work?.id ?? null, input);
+          void refreshUsers();
           if (!editor.work) {
             setQuery("");
             if (filter !== "all" && filter !== input.status) selectFilter(input.status);
+            if (userFilter === "unassigned" && (input.assigneeIds?.length ?? 0) > 0) setUserFilter("all");
+            if (userFilter !== "all" && userFilter !== "unassigned" && !(input.assigneeIds ?? []).includes(userFilter)) {
+              setUserFilter("all");
+            }
           }
         }} />}
       {deleting && <DeleteWorkDialog work={deleting} saving={saving} onClose={() => {
@@ -309,7 +442,10 @@ export function Dashboard() {
           if (returnFocus.current?.isConnected) returnFocus.current.focus();
           else addButton.current?.focus();
         });
-      }} onDelete={async () => { await mutate("DELETE", deleting.id); }} />}
+      }} onDelete={async () => {
+        await mutate("DELETE", deleting.id);
+        void refreshUsers();
+      }} />}
       <div className="toast-area" role="status" aria-live="polite">
         {notice && <div className="toast"><CircleCheck size={19} aria-hidden="true" />{notice}</div>}
       </div>
@@ -317,18 +453,21 @@ export function Dashboard() {
   );
 }
 
-function WorkRow({ item, busy, overdue, onStatus, onEdit, onDelete }: {
+function WorkRow({ item, users, busy, overdue, onStatus, onToggleAssignee, onEdit, onDelete }: {
   item: Work;
+  users: UserSummary[];
   busy: boolean;
   overdue: boolean;
   onStatus: (status: Status) => void;
+  onToggleAssignee: (userId: string) => void;
   onEdit: (trigger: HTMLElement) => void;
   onDelete: (trigger: HTMLElement) => void;
 }) {
-  const currentIcon = statusIcons[item.status];
-  const StatusIcon = currentIcon;
+  const StatusIcon = statusIcons[item.status];
   const menuButton = useRef<HTMLButtonElement>(null);
   const done = item.status === "done";
+  const assignees = item.assignees ?? [];
+  const assigneeIds = new Set(assignees.map((user) => user.id));
 
   return (
     <tr>
@@ -341,6 +480,43 @@ function WorkRow({ item, busy, overdue, onStatus, onEdit, onDelete }: {
       <td className="work-name">
         <button type="button" className="work-link" onClick={(event) => onEdit(event.currentTarget)}>{item.title}</button>
         {item.notes && <span className="work-notes">{item.notes}</span>}
+      </td>
+      <td className="assignee-cell">
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <button type="button" className="assignee-trigger" disabled={busy}
+              aria-label={`Ubah penanggung jawab ${item.title}: ${assignees.length ? assignees.map((user) => user.name).join(", ") : "Tanpa user"}`}>
+              {assignees.length ? (
+                <UserChipList users={assignees} limit={2} />
+              ) : (
+                <span className="assignee-placeholder"><UserRound size={13} aria-hidden="true" />Pilih user</span>
+              )}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="user-menu-content">
+            <DropdownMenuLabel className="menu-label">Penanggung jawab</DropdownMenuLabel>
+            {users.length ? users.map((user) => (
+              <DropdownMenuCheckboxItem
+                key={user.id}
+                checked={assigneeIds.has(user.id)}
+                onSelect={(event) => event.preventDefault()}
+                onCheckedChange={() => onToggleAssignee(user.id)}
+              >
+                <UserAvatar user={user} size="xs" />
+                <span className="menu-user-name">{user.name}</span>
+                <DropdownMenuItemIndicator className="menu-indicator"><Check size={15} /></DropdownMenuItemIndicator>
+              </DropdownMenuCheckboxItem>
+            )) : (
+              <div className="menu-empty-note">Belum ada user di Master User.</div>
+            )}
+            <DropdownMenuSeparator className="menu-separator" />
+            <DropdownMenuItem asChild>
+              <Link href="/users" className="menu-manage-link">
+                <Users size={15} aria-hidden="true" />Kelola Master User
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </td>
       <td className="status-cell">
         <DropdownMenu modal={false}>
@@ -388,4 +564,3 @@ function WorkRow({ item, busy, overdue, onStatus, onEdit, onDelete }: {
     </tr>
   );
 }
-

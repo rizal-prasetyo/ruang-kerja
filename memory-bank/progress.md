@@ -34,3 +34,17 @@ Chromium melaporkan persyaratan instalasi terpenuhi. Muat ulang offline menyajik
 - [x] Hasil terakhir yang tersimpan dapat dibaca offline.
 
 Pengujian API produksi memverifikasi migrasi dari database lama, perubahan status lewat PATCH dan PUT, permintaan status berulang, pembuatan pekerjaan Batal, dan penghapusan aktivitas terkait. Chromium memverifikasi pengelompokan tanggal, filter, pencarian, tampilan 320 px, 390 px, dan 1440 px, pembacaan offline, serta pengembalian fokus setelah dialog ditutup.
+
+## Tahap 4 · Mode Card Timeline dan Master User
+
+- [x] Halaman `/users` menampilkan daftar user beserta jumlah pekerjaan terkait dan status dapat dihapus, tanpa login.
+- [x] User dapat ditambah dan diedit namanya (1–80 karakter, unik case-insensitive); perubahan nama langsung tampil di pekerjaan dan riwayat.
+- [x] Penghapusan user yang pernah dipakai di pekerjaan apa pun (termasuk Selesai/Batal) atau tercatat di riwayat ditolak dengan HTTP 409 dan pesan bahasa Indonesia.
+- [x] Setiap pekerjaan mendukung nol, satu, atau lebih dari satu penanggung jawab melalui dialog edit dan menu cepat.
+- [x] Pembuatan pekerjaan dengan user dan pergantian penanggung jawab otomatis tercatat di Timeline.
+- [x] Filter user (`Semua user`, `Tanpa user`, atau user tertentu) berlaku di tampilan Daftar dan Timeline.
+- [x] Sub-toggle **Ringkas / Card** tersedia di Timeline; mode Card menampilkan grid kartu responsif per tanggal beserta konteks pekerjaan.
+- [x] Migrasi database v0 dan v1 ke v2 mempertahankan seluruh data sebelumnya.
+- [ ] Daftar pekerjaan dan daftar user terakhir dapat dibaca offline (snapshot `ruangkerja:work-v1`, `ruangkerja:users-v1`, dan cache service worker `ruangkerja-shell-v3` untuk `/` serta `/users` sudah diimplementasikan; pengujian mode offline browser belum dijalankan pada sesi ini).
+
+Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (migrasi v0→v2 dan v1→v2, CRUD user, duplikasi 409, larangan hapus user terpakai/riwayat 409, perubahan nama tercermin di pekerjaan & riwayat, multi-assignee, aktivitas `created`/`status`/`assignees`, cascade delete pekerjaan, respons HTML `/users`), serta tangkapan layar produksi pada 1440 px, 390 px, dan 320 px untuk Daftar, Timeline Ringkas, Timeline Card, dan Master User.

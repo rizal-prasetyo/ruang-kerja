@@ -1,5 +1,5 @@
-import { changeStatus, deleteWork, editWork } from "@/lib/db";
-import { endpoint, json, missingWork, parseStatus, parseWork, readObject, requireSameOrigin } from "@/lib/work-request";
+import { deleteWork, editWork, patchWork } from "@/lib/db";
+import { endpoint, json, missingWork, parseWork, parseWorkPatch, readObject, requireSameOrigin } from "@/lib/work-request";
 
 export const runtime = "nodejs";
 
@@ -16,7 +16,7 @@ export function PUT(request: Request, { params }: Context) {
 export function PATCH(request: Request, { params }: Context) {
   return endpoint(async () => {
     const { id } = await params;
-    const work = changeStatus(id, parseStatus(await readObject(request)));
+    const work = patchWork(id, parseWorkPatch(await readObject(request)));
     return work ? json(work) : missingWork();
   });
 }
@@ -30,4 +30,3 @@ export function DELETE(request: Request, { params }: Context) {
       : missingWork();
   });
 }
-

@@ -1,25 +1,27 @@
-const CACHE = "ruangkerja-shell-v2";
-const SHELL = "/";
+const CACHE = "ruangkerja-shell-v3";
+const SHELLS = ["/", "/users"];
 const APP_FILES = ["/logo.svg", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png", "/icons/apple-touch-icon.png"];
 const staticPath = (pathname) => pathname.startsWith("/_next/static/") || APP_FILES.includes(pathname);
 
-async function storeShell(cache, response) {
+async function storeShell(cache, path, response) {
   if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return;
   const markup = await response.clone().text();
   const chunks = [...new Set(Array.from(
     markup.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g),
-    ([, path]) => path,
+    ([, chunk]) => chunk,
   ))];
-  const existing = await Promise.all(chunks.map((path) => cache.match(path)));
+  const existing = await Promise.all(chunks.map((chunk) => cache.match(chunk)));
   await cache.addAll(chunks.filter((_, index) => !existing[index]));
-  await cache.put(SHELL, response);
+  await cache.put(path, response);
 }
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await cache.addAll(APP_FILES);
-    await storeShell(cache, await fetch(SHELL, { cache: "reload" }));
+    for (const path of SHELLS) {
+      await storeShell(cache, path, await fetch(path, { cache: "reload" }));
+    }
     await self.skipWaiting();
   })());
 });
@@ -38,18 +40,19 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
 
-  if (request.mode === "navigate" && url.pathname === SHELL) {
+  if (request.mode === "navigate" && SHELLS.includes(url.pathname)) {
+    const path = url.pathname;
     const response = fetch(request).catch(() => null);
     event.respondWith((async () => {
       const network = await response;
       if (network && network.status < 500) return network;
-      return (await caches.open(CACHE)).match(SHELL).then((cached) => cached ?? network ?? Response.error());
+      return (await caches.open(CACHE)).match(path).then((cached) => cached ?? network ?? Response.error());
     })());
     event.waitUntil((async () => {
       const network = await response;
       if (!network?.ok) return;
       const copy = network.clone();
-      await storeShell(await caches.open(CACHE), copy);
+      await storeShell(await caches.open(CACHE), path, copy);
     })().catch(() => undefined));
     return;
   }
@@ -65,4 +68,3 @@ self.addEventListener("fetch", (event) => {
     })());
   }
 });
-

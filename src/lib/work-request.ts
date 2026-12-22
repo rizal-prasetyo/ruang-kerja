@@ -1,6 +1,6 @@
-import { isStatus, workLimits, type WorkInput } from "@/lib/work";
+import { isStatus, normalizeAssigneeIds, workLimits, type UserInput, type WorkInput, type WorkPatch } from "@/lib/work";
 
-class RequestError extends Error {
+export class RequestError extends Error {
   constructor(message: string, readonly status = 400) {
     super(message);
   }
@@ -24,6 +24,10 @@ export function missingWork() {
   return json({ error: "Pekerjaan ini sudah tidak tersedia." }, 404);
 }
 
+export function missingUser() {
+  return json({ error: "User ini sudah tidak tersedia." }, 404);
+}
+
 export function requireSameOrigin(request: Request) {
   const site = request.headers.get("sec-fetch-site");
   if (site && site !== "same-origin" && site !== "none") {
@@ -39,9 +43,16 @@ export async function readObject(request: Request): Promise<Record<string, unkno
 
   const value: unknown = await request.json().catch(() => null);
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new RequestError("Format pekerjaan tidak valid.");
+    throw new RequestError("Format data tidak valid.");
   }
   return value as Record<string, unknown>;
+}
+
+function parseAssigneeIds(raw: unknown): string[] {
+  if (!Array.isArray(raw) || raw.some((item) => typeof item !== "string" || !item.trim())) {
+    throw new RequestError("Daftar penanggung jawab tidak valid.");
+  }
+  return normalizeAssigneeIds(raw as string[]);
 }
 
 export function parseWork(value: Record<string, unknown>): WorkInput {
@@ -66,11 +77,35 @@ export function parseWork(value: Record<string, unknown>): WorkInput {
     }
   }
 
-  return { title: value.title.trim(), notes: notes.trim(), status, dueDate };
+  const result: WorkInput = { title: value.title.trim(), notes: notes.trim(), status, dueDate };
+  if ("assigneeIds" in value && value.assigneeIds !== undefined) {
+    result.assigneeIds = parseAssigneeIds(value.assigneeIds);
+  }
+  return result;
 }
 
-export function parseStatus(value: Record<string, unknown>) {
-  if (!isStatus(value.status)) throw new RequestError("Pilih status pekerjaan yang tersedia.");
-  return value.status;
+export function parseWorkPatch(value: Record<string, unknown>): WorkPatch {
+  const patch: WorkPatch = {};
+  if ("status" in value && value.status !== undefined) {
+    if (!isStatus(value.status)) throw new RequestError("Pilih status pekerjaan yang tersedia.");
+    patch.status = value.status;
+  }
+  if ("assigneeIds" in value && value.assigneeIds !== undefined) {
+    patch.assigneeIds = parseAssigneeIds(value.assigneeIds);
+  }
+  if (patch.status === undefined && patch.assigneeIds === undefined) {
+    throw new RequestError("Tidak ada perubahan status atau penanggung jawab yang dikirim.");
+  }
+  return patch;
 }
 
+export function parseUser(value: Record<string, unknown>): UserInput {
+  if (typeof value.name !== "string") {
+    throw new RequestError(`Nama user wajib diisi, maksimal ${workLimits.userName} karakter.`);
+  }
+  const name = value.name.trim();
+  if (!name || name.length > workLimits.userName) {
+    throw new RequestError(`Nama user wajib diisi, maksimal ${workLimits.userName} karakter.`);
+  }
+  return { name };
+}

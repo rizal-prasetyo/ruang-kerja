@@ -56,6 +56,8 @@ Ringkasan operasional berupa jumlah per status dan rasio selesai. Impor dan eksp
 2. Instalasi PWA, cache baca, dan verifikasi browser lintas ukuran.
 3. Status Batal dan timeline aktivitas.
 
+4. Mode Card pada Timeline, Master User (`/users`), penugasan multi-user, filter user, dan riwayat penanggung jawab.
+
 ## 9. Timeline aktivitas pekerjaan
 
 Sebagai pengguna, saya dapat melihat urutan pekerjaan yang dibuat dan statusnya berubah.
@@ -66,4 +68,31 @@ Sebagai pengguna, saya dapat melihat urutan pekerjaan yang dibuat dan statusnya 
 - Pencarian dan filter berdasarkan status saat ini berlaku di tampilan Daftar dan Timeline.
 - Setelah migrasi, pekerjaan lama tetap tersedia dengan tanggal pembuatan yang tersimpan. Perubahan status berikutnya otomatis masuk timeline.
 - Hasil terakhir yang tersimpan dapat dibaca offline.
+
+## 10. Master User dan penugasan pekerjaan
+
+Sebagai pengguna, saya dapat mengelola daftar user penanggung jawab tanpa login dan memilih satu atau lebih user pada setiap pekerjaan.
+
+### Kriteria penerimaan
+
+- Halaman khusus `/users` menampilkan daftar user beserta jumlah pekerjaan terkait dan status apakah user dapat dihapus.
+- User hanya menyimpan nama (wajib, 1–80 karakter, unik tanpa membedakan huruf besar/kecil). Aplikasi tetap tanpa login.
+- User dapat ditambah dan diedit namanya. Perubahan nama langsung tampil di pekerjaan dan riwayat aktivitas.
+- User yang pernah dipakai pada pekerjaan apa pun (termasuk Selesai/Batal) atau tercatat pada riwayat aktivitas tidak dapat dihapus dan ditolak dengan pesan bahasa Indonesia yang jelas. User yang belum pernah dipakai dapat dihapus setelah konfirmasi.
+- Setiap pekerjaan dapat memiliki nol, satu, atau lebih dari satu penanggung jawab yang dapat dipilih atau diganti melalui dialog edit maupun menu cepat penanggung jawab.
+- Pembuatan pekerjaan dengan user dan setiap perubahan penanggung jawab otomatis tercatat dalam Timeline.
+- Filter berdasarkan user (`Semua user`, `Tanpa user`, atau user tertentu) berlaku di tampilan Daftar dan Timeline.
+- Daftar user terakhir yang berhasil dimuat dapat dibaca offline pada mode baca saja.
+
+## 11. Mode Card pada Timeline
+
+Sebagai pengguna, saya dapat beralih antara tampilan Timeline Ringkas dan Card untuk memindai aktivitas beserta konteks pekerjaan.
+
+### Kriteria penerimaan
+
+- Saat tampilan Timeline aktif, sub-toggle **Ringkas** dan **Card** tersedia di toolbar.
+- Mode **Card** tetap mengelompokkan aktivitas per tanggal (terbaru di atas) dalam grid kartu responsif (multi-kolom pada desktop, satu kolom pada ponsel).
+- Setiap kartu menampilkan jenis aktivitas, waktu, judul pekerjaan, transisi status atau perubahan penanggung jawab, cuplikan catatan bila ada, tenggat, dan penanggung jawab saat ini.
+- Pencarian, filter status, dan filter user berlaku di mode Ringkas maupun Card.
+- Mode Card dapat dibaca offline dari snapshot terakhir.
 

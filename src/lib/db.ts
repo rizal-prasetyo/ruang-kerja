@@ -1,20 +1,53 @@
 import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { statuses, type Status, type Work, type WorkActivity, type WorkInput } from "@/lib/work";
+import {
+  normalizeAssigneeIds,
+  sameIdSet,
+  statuses,
+  workLimits,
+  type ActivityKind,
+  type Status,
+  type User,
+  type UserInput,
+  type UserSummary,
+  type Work,
+  type WorkActivity,
+  type WorkInput,
+  type WorkPatch,
+} from "@/lib/work";
+import { RequestError } from "@/lib/work-request";
 
 let connection: DatabaseSync | undefined;
 
 const allowedStatuses = statuses.map((status) => `'${status}'`).join(", ");
 const workColumns = "id, title, notes, status, due_date, created_at, updated_at";
-const selectWork = `
-  SELECT id, title, notes, status, due_date AS dueDate,
-    created_at AS createdAt, updated_at AS updatedAt,
-    (SELECT json_group_array(json_object(
-      'id', id, 'previousStatus', previous_status, 'status', status, 'at', occurred_at
-    ) ORDER BY id) FROM work_activity WHERE work_id = work.id) AS activity
-  FROM work
-`;
+
+type WorkRow = {
+  id: string;
+  title: string;
+  notes: string;
+  status: Status;
+  dueDate: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type UserRow = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type ActivityRow = {
+  id: number;
+  workId: string;
+  kind: ActivityKind;
+  previousStatus: Status | null;
+  status: Status | null;
+  occurredAt: string;
+};
 
 function transaction<T>(db: DatabaseSync, run: () => T): T {
   db.exec("BEGIN IMMEDIATE");
@@ -28,60 +61,139 @@ function transaction<T>(db: DatabaseSync, run: () => T): T {
   }
 }
 
+function migrateToV1(db: DatabaseSync) {
+  const legacy = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'work'").get();
+  if (legacy) db.exec("ALTER TABLE work RENAME TO work_legacy");
+
+  db.exec(`
+    CREATE TABLE work (
+      id TEXT PRIMARY KEY NOT NULL,
+      title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND ${workLimits.title}),
+      notes TEXT NOT NULL CHECK (length(notes) <= ${workLimits.notes}),
+      status TEXT NOT NULL CHECK (status IN (${allowedStatuses})),
+      due_date TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    ) STRICT;
+  `);
+
+  if (legacy) {
+    db.exec(`
+      INSERT INTO work (${workColumns}) SELECT ${workColumns} FROM work_legacy;
+      DROP TABLE work_legacy;
+    `);
+  }
+
+  db.exec(`
+    CREATE TABLE work_activity (
+      id INTEGER PRIMARY KEY,
+      work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+      previous_status TEXT CHECK (previous_status IN (${allowedStatuses})),
+      status TEXT NOT NULL CHECK (status IN (${allowedStatuses})),
+      occurred_at TEXT NOT NULL
+    ) STRICT;
+
+    CREATE INDEX work_activity_by_work ON work_activity(work_id);
+
+    CREATE TRIGGER work_created AFTER INSERT ON work
+    BEGIN
+      INSERT INTO work_activity (work_id, status, occurred_at)
+      VALUES (NEW.id, NEW.status, NEW.created_at);
+    END;
+
+    CREATE TRIGGER work_status_changed AFTER UPDATE OF status ON work
+    WHEN OLD.status <> NEW.status
+    BEGIN
+      INSERT INTO work_activity (work_id, previous_status, status, occurred_at)
+      VALUES (NEW.id, OLD.status, NEW.status, NEW.updated_at);
+    END;
+
+    PRAGMA user_version = 1;
+  `);
+}
+
+function migrateToV2(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE users (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND ${workLimits.userName}),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    ) STRICT;
+
+    CREATE UNIQUE INDEX users_name_unique ON users(lower(name));
+
+    CREATE TABLE work_assignee (
+      work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      PRIMARY KEY (work_id, user_id)
+    ) STRICT;
+
+    CREATE INDEX work_assignee_by_user ON work_assignee(user_id);
+
+    DROP TRIGGER IF EXISTS work_created;
+    DROP TRIGGER IF EXISTS work_status_changed;
+
+    ALTER TABLE work_activity RENAME TO work_activity_v1;
+
+    CREATE TABLE work_activity (
+      id INTEGER PRIMARY KEY,
+      work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL CHECK (kind IN ('created', 'status', 'assignees')),
+      previous_status TEXT CHECK (previous_status IN (${allowedStatuses})),
+      status TEXT CHECK (status IN (${allowedStatuses})),
+      occurred_at TEXT NOT NULL
+    ) STRICT;
+
+    INSERT INTO work_activity (id, work_id, kind, previous_status, status, occurred_at)
+    SELECT id, work_id,
+      CASE WHEN previous_status IS NULL THEN 'created' ELSE 'status' END,
+      previous_status, status, occurred_at
+    FROM work_activity_v1;
+
+    DROP TABLE work_activity_v1;
+
+    CREATE INDEX work_activity_by_work ON work_activity(work_id);
+
+    CREATE TABLE work_activity_user (
+      activity_id INTEGER NOT NULL REFERENCES work_activity(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      direction TEXT NOT NULL CHECK (direction IN ('previous', 'next')),
+      PRIMARY KEY (activity_id, direction, user_id)
+    ) STRICT;
+
+    CREATE INDEX work_activity_user_by_user ON work_activity_user(user_id);
+
+    CREATE TRIGGER work_created AFTER INSERT ON work
+    BEGIN
+      INSERT INTO work_activity (work_id, kind, status, occurred_at)
+      VALUES (NEW.id, 'created', NEW.status, NEW.created_at);
+    END;
+
+    CREATE TRIGGER work_status_changed AFTER UPDATE OF status ON work
+    WHEN OLD.status <> NEW.status
+    BEGIN
+      INSERT INTO work_activity (work_id, kind, previous_status, status, occurred_at)
+      VALUES (NEW.id, 'status', OLD.status, NEW.status, NEW.updated_at);
+    END;
+
+    PRAGMA user_version = 2;
+  `);
+}
+
 function migrate(db: DatabaseSync) {
   transaction(db, () => {
-    const version = db.prepare("PRAGMA user_version").get()?.user_version;
-    if (version === 1) return;
-    if (version !== 0) throw new Error("Unsupported Ruangkerja database version");
-
-    const legacy = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'work'").get();
-    if (legacy) db.exec("ALTER TABLE work RENAME TO work_legacy");
-
-    db.exec(`
-      CREATE TABLE work (
-        id TEXT PRIMARY KEY NOT NULL,
-        title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 140),
-        notes TEXT NOT NULL CHECK (length(notes) <= 2000),
-        status TEXT NOT NULL CHECK (status IN (${allowedStatuses})),
-        due_date TEXT,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      ) STRICT;
-    `);
-
-    if (legacy) {
-      db.exec(`
-        INSERT INTO work (${workColumns}) SELECT ${workColumns} FROM work_legacy;
-        DROP TABLE work_legacy;
-      `);
+    let version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
+    if (version === 2) return;
+    if (version === 0) {
+      migrateToV1(db);
+      version = 1;
     }
-
-    db.exec(`
-      CREATE TABLE work_activity (
-        id INTEGER PRIMARY KEY,
-        work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
-        previous_status TEXT CHECK (previous_status IN (${allowedStatuses})),
-        status TEXT NOT NULL CHECK (status IN (${allowedStatuses})),
-        occurred_at TEXT NOT NULL
-      ) STRICT;
-
-      CREATE INDEX work_activity_by_work ON work_activity(work_id);
-
-      CREATE TRIGGER work_created AFTER INSERT ON work
-      BEGIN
-        INSERT INTO work_activity (work_id, status, occurred_at)
-        VALUES (NEW.id, NEW.status, NEW.created_at);
-      END;
-
-      CREATE TRIGGER work_status_changed AFTER UPDATE OF status ON work
-      WHEN OLD.status <> NEW.status
-      BEGIN
-        INSERT INTO work_activity (work_id, previous_status, status, occurred_at)
-        VALUES (NEW.id, OLD.status, NEW.status, NEW.updated_at);
-      END;
-
-      PRAGMA user_version = 1;
-    `);
+    if (version === 1) {
+      migrateToV2(db);
+      return;
+    }
+    throw new Error("Unsupported Ruangkerja database version");
   });
 }
 
@@ -103,50 +215,285 @@ function database() {
   return db;
 }
 
-function decodeWork(row: unknown): Work {
-  const { activity, ...work } = row as Omit<Work, "activity"> & { activity: string };
-  return { ...work, activity: JSON.parse(activity) as WorkActivity[] };
+function assertUsersExist(db: DatabaseSync, ids: string[]) {
+  if (!ids.length) return;
+  const placeholders = ids.map(() => "?").join(", ");
+  const found = db.prepare(`SELECT id FROM users WHERE id IN (${placeholders})`).all(...ids) as Array<{ id: string }>;
+  if (found.length !== ids.length) {
+    throw new RequestError("Ada penanggung jawab yang sudah tidak tersedia di Master User.");
+  }
 }
 
-function writeWork(id: string, write: (db: DatabaseSync) => void) {
+function getWorkAssigneeIds(db: DatabaseSync, workId: string): string[] {
+  return (db.prepare("SELECT user_id AS userId FROM work_assignee WHERE work_id = ?").all(workId) as Array<{ userId: string }>)
+    .map((row) => row.userId);
+}
+
+function setWorkAssignees(db: DatabaseSync, workId: string, ids: string[]) {
+  db.prepare("DELETE FROM work_assignee WHERE work_id = ?").run(workId);
+  const insert = db.prepare("INSERT INTO work_assignee (work_id, user_id) VALUES (?, ?)");
+  for (const userId of ids) insert.run(workId, userId);
+}
+
+function insertActivityUsers(db: DatabaseSync, activityId: number, direction: "previous" | "next", ids: string[]) {
+  if (!ids.length) return;
+  const insert = db.prepare("INSERT INTO work_activity_user (activity_id, user_id, direction) VALUES (?, ?, ?)");
+  for (const userId of ids) insert.run(activityId, userId, direction);
+}
+
+function hydrateWorkRows(db: DatabaseSync, rows: WorkRow[], singleWorkId?: string): Work[] {
+  if (!rows.length) return [];
+
+  const assigneeRows = (singleWorkId
+    ? db.prepare(`
+        SELECT wa.work_id AS workId, u.id, u.name, u.created_at AS createdAt, u.updated_at AS updatedAt
+        FROM work_assignee wa
+        JOIN users u ON u.id = wa.user_id
+        WHERE wa.work_id = ?
+        ORDER BY lower(u.name), u.id
+      `).all(singleWorkId)
+    : db.prepare(`
+        SELECT wa.work_id AS workId, u.id, u.name, u.created_at AS createdAt, u.updated_at AS updatedAt
+        FROM work_assignee wa
+        JOIN users u ON u.id = wa.user_id
+        ORDER BY lower(u.name), u.id
+      `).all()) as Array<UserRow & { workId: string }>;
+
+  const activityRows = (singleWorkId
+    ? db.prepare(`
+        SELECT id, work_id AS workId, kind, previous_status AS previousStatus, status, occurred_at AS occurredAt
+        FROM work_activity
+        WHERE work_id = ?
+        ORDER BY id
+      `).all(singleWorkId)
+    : db.prepare(`
+        SELECT id, work_id AS workId, kind, previous_status AS previousStatus, status, occurred_at AS occurredAt
+        FROM work_activity
+        ORDER BY id
+      `).all()) as ActivityRow[];
+
+  const activityUserRows = (singleWorkId
+    ? db.prepare(`
+        SELECT wau.activity_id AS activityId, wau.direction, u.id, u.name, u.created_at AS createdAt, u.updated_at AS updatedAt
+        FROM work_activity_user wau
+        JOIN work_activity wa ON wa.id = wau.activity_id
+        JOIN users u ON u.id = wau.user_id
+        WHERE wa.work_id = ?
+        ORDER BY lower(u.name), u.id
+      `).all(singleWorkId)
+    : db.prepare(`
+        SELECT wau.activity_id AS activityId, wau.direction, u.id, u.name, u.created_at AS createdAt, u.updated_at AS updatedAt
+        FROM work_activity_user wau
+        JOIN users u ON u.id = wau.user_id
+        ORDER BY lower(u.name), u.id
+      `).all()) as Array<UserRow & { activityId: number; direction: "previous" | "next" }>;
+
+  const assigneesByWork = new Map<string, User[]>();
+  for (const { workId, ...user } of assigneeRows) {
+    const list = assigneesByWork.get(workId);
+    if (list) list.push(user);
+    else assigneesByWork.set(workId, [user]);
+  }
+
+  const usersByActivity = new Map<number, { previous: User[]; next: User[] }>();
+  for (const { activityId, direction, ...user } of activityUserRows) {
+    let bucket = usersByActivity.get(activityId);
+    if (!bucket) {
+      bucket = { previous: [], next: [] };
+      usersByActivity.set(activityId, bucket);
+    }
+    bucket[direction].push(user);
+  }
+
+  const activitiesByWork = new Map<string, WorkActivity[]>();
+  for (const row of activityRows) {
+    const bucket = usersByActivity.get(row.id);
+    const entry: WorkActivity = {
+      id: row.id,
+      kind: row.kind,
+      previousStatus: row.previousStatus,
+      status: row.status,
+      at: row.occurredAt,
+      ...(row.kind === "assignees"
+        ? { previousAssignees: bucket?.previous ?? [], assignees: bucket?.next ?? [] }
+        : bucket?.next.length
+          ? { assignees: bucket.next }
+          : {}),
+    };
+    const list = activitiesByWork.get(row.workId);
+    if (list) list.push(entry);
+    else activitiesByWork.set(row.workId, [entry]);
+  }
+
+  return rows.map((row) => ({
+    ...row,
+    assignees: assigneesByWork.get(row.id) ?? [],
+    activity: activitiesByWork.get(row.id) ?? [],
+  }));
+}
+
+function getWorkById(db: DatabaseSync, id: string): Work | undefined {
+  const row = db.prepare(`
+    SELECT id, title, notes, status, due_date AS dueDate, created_at AS createdAt, updated_at AS updatedAt
+    FROM work WHERE id = ?
+  `).get(id) as WorkRow | undefined;
+  return row ? hydrateWorkRows(db, [row], id)[0] : undefined;
+}
+
+export function listWork(): Work[] {
   const db = database();
-  return transaction(db, () => {
-    write(db);
-    const row = db.prepare(`${selectWork} WHERE id = ?`).get(id);
-    return row && decodeWork(row);
-  });
+  const rows = db.prepare(`
+    SELECT id, title, notes, status, due_date AS dueDate, created_at AS createdAt, updated_at AS updatedAt
+    FROM work ORDER BY created_at DESC, id DESC
+  `).all() as WorkRow[];
+  return hydrateWorkRows(db, rows);
 }
 
-export function listWork() {
-  return database().prepare(`${selectWork} ORDER BY created_at DESC, id DESC`).all().map(decodeWork);
-}
-
-export function addWork(input: WorkInput) {
+export function addWork(input: WorkInput): Work {
+  const db = database();
   const id = crypto.randomUUID();
-  return writeWork(id, (db) => {
+  const assigneeIds = normalizeAssigneeIds(input.assigneeIds ?? []);
+
+  return transaction(db, () => {
+    assertUsersExist(db, assigneeIds);
     const now = new Date().toISOString();
     db.prepare(`
       INSERT INTO work (${workColumns}) VALUES (?, ?, ?, ?, ?, ?, ?)
     `).run(id, input.title, input.notes, input.status, input.dueDate, now, now);
+
+    if (assigneeIds.length > 0) {
+      setWorkAssignees(db, id, assigneeIds);
+      const created = db.prepare("SELECT id FROM work_activity WHERE work_id = ? AND kind = 'created' ORDER BY id DESC LIMIT 1")
+        .get(id) as { id: number } | undefined;
+      if (created) insertActivityUsers(db, created.id, "next", assigneeIds);
+    }
+
+    return getWorkById(db, id)!;
   });
 }
 
-export function editWork(id: string, input: WorkInput) {
-  return writeWork(id, (db) => {
+function applyAssigneeChange(db: DatabaseSync, id: string, nextRaw: string[], now: string) {
+  const nextIds = normalizeAssigneeIds(nextRaw);
+  assertUsersExist(db, nextIds);
+  const previousIds = getWorkAssigneeIds(db, id);
+  if (sameIdSet(previousIds, nextIds)) return;
+
+  setWorkAssignees(db, id, nextIds);
+  db.prepare("UPDATE work SET updated_at = ? WHERE id = ?").run(now, id);
+  const inserted = db.prepare("INSERT INTO work_activity (work_id, kind, occurred_at) VALUES (?, 'assignees', ?)")
+    .run(id, now);
+  const activityId = Number(inserted.lastInsertRowid);
+  insertActivityUsers(db, activityId, "previous", previousIds);
+  insertActivityUsers(db, activityId, "next", nextIds);
+}
+
+export function editWork(id: string, input: WorkInput): Work | undefined {
+  const db = database();
+  return transaction(db, () => {
+    const existing = db.prepare("SELECT id FROM work WHERE id = ?").get(id);
+    if (!existing) return undefined;
+
+    const now = new Date().toISOString();
     db.prepare(`
       UPDATE work SET title = ?, notes = ?, status = ?, due_date = ?, updated_at = ? WHERE id = ?
-    `).run(input.title, input.notes, input.status, input.dueDate, new Date().toISOString(), id);
+    `).run(input.title, input.notes, input.status, input.dueDate, now, id);
+
+    if (input.assigneeIds !== undefined) {
+      applyAssigneeChange(db, id, input.assigneeIds, now);
+    }
+
+    return getWorkById(db, id);
   });
 }
 
-export function changeStatus(id: string, status: Status) {
-  return writeWork(id, (db) => {
-    db.prepare("UPDATE work SET status = ?, updated_at = ? WHERE id = ?")
-      .run(status, new Date().toISOString(), id);
+export function patchWork(id: string, patch: WorkPatch): Work | undefined {
+  const db = database();
+  return transaction(db, () => {
+    const existing = db.prepare("SELECT id FROM work WHERE id = ?").get(id);
+    if (!existing) return undefined;
+
+    const now = new Date().toISOString();
+    if (patch.status !== undefined) {
+      db.prepare("UPDATE work SET status = ?, updated_at = ? WHERE id = ?").run(patch.status, now, id);
+    }
+    if (patch.assigneeIds !== undefined) {
+      applyAssigneeChange(db, id, patch.assigneeIds, now);
+    }
+
+    return getWorkById(db, id);
   });
 }
 
-export function deleteWork(id: string) {
+export function deleteWork(id: string): boolean {
   return database().prepare("DELETE FROM work WHERE id = ?").run(id).changes === 1;
 }
 
+function selectUserSummary(db: DatabaseSync, id?: string): UserSummary[] {
+  const sql = `
+    SELECT
+      u.id,
+      u.name,
+      u.created_at AS createdAt,
+      u.updated_at AS updatedAt,
+      (SELECT COUNT(DISTINCT wa.work_id) FROM work_assignee wa WHERE wa.user_id = u.id) AS workCount,
+      (SELECT COUNT(DISTINCT wau.activity_id) FROM work_activity_user wau WHERE wau.user_id = u.id) AS historyCount
+    FROM users u
+    ${id ? "WHERE u.id = ?" : ""}
+    ORDER BY lower(u.name), u.id
+  `;
+  const rows = (id ? db.prepare(sql).all(id) : db.prepare(sql).all()) as Array<
+    UserRow & { workCount: number; historyCount: number }
+  >;
+  return rows.map((row) => ({
+    ...row,
+    canDelete: row.workCount === 0 && row.historyCount === 0,
+  }));
+}
+
+export function listUsers(): UserSummary[] {
+  return selectUserSummary(database());
+}
+
+export function addUser(input: UserInput): UserSummary {
+  const db = database();
+  const id = crypto.randomUUID();
+  return transaction(db, () => {
+    const duplicate = db.prepare("SELECT id FROM users WHERE lower(name) = lower(?)").get(input.name);
+    if (duplicate) throw new RequestError("Nama user sudah digunakan.", 409);
+
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO users (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)")
+      .run(id, input.name, now, now);
+    return selectUserSummary(db, id)[0];
+  });
+}
+
+export function editUser(id: string, input: UserInput): UserSummary | undefined {
+  const db = database();
+  return transaction(db, () => {
+    const existing = db.prepare("SELECT id FROM users WHERE id = ?").get(id);
+    if (!existing) return undefined;
+
+    const duplicate = db.prepare("SELECT id FROM users WHERE lower(name) = lower(?) AND id <> ?").get(input.name, id);
+    if (duplicate) throw new RequestError("Nama user sudah digunakan.", 409);
+
+    db.prepare("UPDATE users SET name = ?, updated_at = ? WHERE id = ?")
+      .run(input.name, new Date().toISOString(), id);
+    return selectUserSummary(db, id)[0];
+  });
+}
+
+export function deleteUser(id: string): boolean {
+  const db = database();
+  return transaction(db, () => {
+    const [summary] = selectUserSummary(db, id);
+    if (!summary) return false;
+    if (!summary.canDelete) {
+      throw new RequestError(
+        "User tidak dapat dihapus karena masih terkait dengan pekerjaan atau riwayat aktivitas. Ubah nama user jika perlu.",
+        409,
+      );
+    }
+    return db.prepare("DELETE FROM users WHERE id = ?").run(id).changes === 1;
+  });
+}

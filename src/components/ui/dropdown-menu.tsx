@@ -9,6 +9,7 @@ export const DropdownMenuTrigger = Primitive.Trigger;
 export const DropdownMenuRadioGroup = Primitive.RadioGroup;
 export const DropdownMenuLabel = Primitive.Label;
 export const DropdownMenuItemIndicator = Primitive.ItemIndicator;
+export const DropdownMenuSeparator = Primitive.Separator;
 
 export function DropdownMenuContent({ className, sideOffset = 6, ...props }: ComponentProps<typeof Primitive.Content>) {
   return (
@@ -26,3 +27,6 @@ export function DropdownMenuRadioItem({ className, ...props }: ComponentProps<ty
   return <Primitive.RadioItem data-slot="dropdown-menu-radio-item" className={cn("menu-item", className)} {...props} />;
 }
 
+export function DropdownMenuCheckboxItem({ className, ...props }: ComponentProps<typeof Primitive.CheckboxItem>) {
+  return <Primitive.CheckboxItem data-slot="dropdown-menu-checkbox-item" className={cn("menu-item", className)} {...props} />;
+}

@@ -20,7 +20,7 @@ Memudahkan pengguna mencatat pekerjaan, melihat pekerjaan yang masih membutuhkan
 
 ## Capabilities and Constraints
 
-Aplikasi pribadi tanpa akun dengan penyimpanan SQLite dan antarmuka bahasa Indonesia. Judul wajib, sedangkan catatan dan tenggat opsional. Lima status tersedia, termasuk Batal. Timeline menyajikan pembuatan pekerjaan dan perubahan status. Daftar dan timeline terakhir yang berhasil dimuat dapat dibaca secara offline.
+Aplikasi pribadi tanpa login/akun dengan penyimpanan SQLite dan antarmuka bahasa Indonesia. Judul wajib, sedangkan catatan, tenggat, dan penanggung jawab (multi-user dari Master User) opsional. Lima status tersedia, termasuk Batal. Master User dikelola di `/users` tanpa autentikasi, dan user yang pernah dipakai pada pekerjaan atau riwayat tidak dapat dihapus. Timeline mendukung mode Ringkas dan Card, serta menyajikan pembuatan pekerjaan, perubahan status, dan perubahan penanggung jawab. Daftar, timeline, dan daftar user terakhir yang berhasil dimuat dapat dibaca secara offline.
 
 ## Brand Commitments
 

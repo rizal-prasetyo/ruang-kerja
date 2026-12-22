@@ -1,0 +1,294 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-22T06:42:00.000Z",
+  "title": "Design System: Ruangkerja",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Ledger Indigo",
+        "canonical": "#5142d6",
+        "tonalRamp": ["#191347", "#261e6b", "#372ba5", "#4335bc", "#5142d6", "#786ce0", "#b6aff2", "#efecff"]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Pressed Indigo",
+        "canonical": "#4335bc",
+        "tonalRamp": ["#16103d", "#21195c", "#322691", "#4335bc", "#5d50cc", "#867bd9", "#bfb9ef", "#f1effd"]
+      },
+      "primary-active": {
+        "role": "primary",
+        "displayName": "Deep Indigo",
+        "canonical": "#372ba5",
+        "tonalRamp": ["#130e36", "#1c1552", "#281e78", "#372ba5", "#5146b8", "#7d74cb", "#bab5e8", "#f0eefb"]
+      },
+      "focus-ring": {
+        "role": "primary",
+        "displayName": "Focus Violet",
+        "canonical": "#654de1",
+        "tonalRamp": ["#1d144d", "#2d2075", "#4231ab", "#533ec9", "#654de1", "#8c79e9", "#c5bbf5", "#f2effe"]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Lavender Canvas",
+        "canonical": "#f7f7fb",
+        "tonalRamp": ["#201d2e", "#37344a", "#534f6b", "#716c8a", "#9591ab", "#bab7ca", "#dfddea", "#f7f7fb"]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#ffffff",
+        "tonalRamp": ["#1b1930", "#343248", "#504d65", "#6e6b82", "#9290a3", "#b8b6c4", "#e0dfe8", "#ffffff"]
+      },
+      "surface-subtle": {
+        "role": "neutral",
+        "displayName": "Muted Sheet",
+        "canonical": "#faf9fd",
+        "tonalRamp": ["#211e30", "#39354d", "#55506d", "#746f8d", "#9894ad", "#bcb9cb", "#e2e0eb", "#faf9fd"]
+      },
+      "surface-tint": {
+        "role": "neutral",
+        "displayName": "Selection Tint",
+        "canonical": "#efecff",
+        "tonalRamp": ["#1d183b", "#312961", "#4a3f8f", "#685cb8", "#8d82d1", "#b7afe4", "#dedaf6", "#efecff"]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Obsidian Ink",
+        "canonical": "#1b1930",
+        "tonalRamp": ["#1b1930", "#2f2c47", "#484563", "#646180", "#86839e", "#adaac0", "#d5d3e0", "#f5f4f8"]
+      },
+      "ink-secondary": {
+        "role": "neutral",
+        "displayName": "Slate Plum",
+        "canonical": "#504d65",
+        "tonalRamp": ["#1f1e29", "#333142", "#504d65", "#6a6782", "#88859e", "#aaa8bc", "#d1d0dc", "#f3f3f7"]
+      },
+      "ink-muted": {
+        "role": "neutral",
+        "displayName": "Dusty Mauve",
+        "canonical": "#686578",
+        "tonalRamp": ["#222129", "#373540", "#4f4d5c", "#686578", "#868396", "#a8a5b5", "#d0ced9", "#f4f3f6"]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Hairline Lavender",
+        "canonical": "#e8e6f0",
+        "tonalRamp": ["#23212c", "#3a3747", "#555266", "#736f85", "#9692a6", "#bcb9c9", "#dedce8", "#e8e6f0"]
+      },
+      "border-control": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "canonical": "#dedbe8",
+        "tonalRamp": ["#22202b", "#393647", "#545066", "#716c85", "#9490a6", "#b8b5c7", "#d3d0e0", "#dedbe8"]
+      },
+      "danger": {
+        "role": "semantic",
+        "displayName": "Canceled Rose",
+        "canonical": "#a0243e",
+        "tonalRamp": ["#3b0d17", "#591322", "#7d1b30", "#a0243e", "#bf435d", "#d6768a", "#ecc0c9", "#fceaf0"]
+      },
+      "status-todo": {
+        "role": "semantic",
+        "displayName": "Todo Pewter",
+        "canonical": "#59576e",
+        "tonalRamp": ["#201f29", "#343342", "#484659", "#59576e", "#76748c", "#9d9bae", "#cac8d6", "#eeedf3"]
+      },
+      "status-todo-tint": {
+        "role": "semantic",
+        "displayName": "Todo Mist",
+        "canonical": "#eeedf3",
+        "tonalRamp": ["#24232c", "#3c3a47", "#575566", "#767485", "#9997a8", "#bdbbc7", "#dddce4", "#eeedf3"]
+      },
+      "status-doing": {
+        "role": "semantic",
+        "displayName": "Doing Indigo",
+        "canonical": "#4941b9",
+        "tonalRamp": ["#191642", "#262266", "#373191", "#4941b9", "#6961cc", "#948edf", "#c8c4f2", "#eeebff"]
+      },
+      "status-doing-tint": {
+        "role": "semantic",
+        "displayName": "Doing Wash",
+        "canonical": "#eeebff",
+        "tonalRamp": ["#1d183b", "#312961", "#4a3f8f", "#685cb8", "#8d82d1", "#b7afe4", "#ddd8f7", "#eeebff"]
+      },
+      "status-pending": {
+        "role": "semantic",
+        "displayName": "Pending Ochre",
+        "canonical": "#8b510b",
+        "tonalRamp": ["#361f04", "#522f06", "#6e3f08", "#8b510b", "#b3701d", "#cf9951", "#e8cb9e", "#fff1d8"]
+      },
+      "status-pending-tint": {
+        "role": "semantic",
+        "displayName": "Pending Cream",
+        "canonical": "#fff1d8",
+        "tonalRamp": ["#382d18", "#594828", "#7d663b", "#a38752", "#c7ab76", "#e0c99d", "#f2e2c2", "#fff1d8"]
+      },
+      "status-done": {
+        "role": "semantic",
+        "displayName": "Done Forest",
+        "canonical": "#24664e",
+        "tonalRamp": ["#0d261d", "#143b2d", "#1c523e", "#24664e", "#3b876b", "#6aa891", "#a9d1c2", "#e2f5eb"]
+      },
+      "status-done-tint": {
+        "role": "semantic",
+        "displayName": "Done Mint",
+        "canonical": "#e2f5eb",
+        "tonalRamp": ["#1a2b22", "#2b4738", "#3f6651", "#57876d", "#7aa88f", "#a3c7b4", "#c8e3d5", "#e2f5eb"]
+      },
+      "status-canceled-tint": {
+        "role": "semantic",
+        "displayName": "Canceled Blush",
+        "canonical": "#fceaf0",
+        "tonalRamp": ["#361e26", "#54303c", "#784656", "#9c6275", "#bd8698", "#d6adba", "#ebd0d9", "#fceaf0"]
+      },
+      "user-slate": {
+        "role": "semantic",
+        "displayName": "Slate Steel",
+        "canonical": "#424a68",
+        "tonalRamp": ["#191c29", "#272c40", "#353b54", "#424a68", "#5e688a", "#858eab", "#b6bcd0", "#eceff7"]
+      },
+      "user-slate-tint": {
+        "role": "semantic",
+        "displayName": "Slate Frost",
+        "canonical": "#eceff7",
+        "tonalRamp": ["#1f222b", "#333947", "#4b5366", "#66718a", "#8994ad", "#b1b9cc", "#d3d9e8", "#eceff7"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Judul hero halaman Pekerjaan (fluid clamp 34px–49px)." },
+      "headline": { "displayName": "Headline", "purpose": "Judul seksi daftar, timeline, halaman Master User, dan dialog." },
+      "title": { "displayName": "Title", "purpose": "Judul kartu Timeline dan penanda utama item." },
+      "body": { "displayName": "Body", "purpose": "Teks formulir, deskripsi, dan catatan utama." },
+      "body-compact": { "displayName": "Body Compact", "purpose": "Baris tabel, tombol navigasi, dan aksi toolbar." },
+      "label": { "displayName": "Label", "purpose": "Judul grup sidebar dan header kolom tabel uppercase." },
+      "caption": { "displayName": "Caption", "purpose": "Waktu aktivitas, metadata, dan badge penggunaan." }
+    },
+    "shadows": [
+      { "name": "toggle-pill", "value": "0 1px 3px #2d215317", "purpose": "Tab aktif pada segmented view switch dan navigasi seluler." },
+      { "name": "menu-popover", "value": "0 5px 24px #261a5430", "purpose": "Menu dropdown status, user, filter, dan aksi baris." },
+      { "name": "modal-dialog", "value": "0 16px 54px #20163838", "purpose": "Dialog modal tambah/edit dan konfirmasi hapus." },
+      { "name": "toast", "value": "0 8px 26px #261a5433", "purpose": "Pemberitahuan hasil mutasi di sudut kanan bawah." },
+      { "name": "hero-sheet", "value": "0 9px 16px #2011783b", "purpose": "Lembar depan pada ilustrasi hero." }
+    ],
+    "motion": [
+      { "name": "transition-ui", "value": "150ms–160ms", "purpose": "Hover, background, border-color, dan warna kontrol interaktif." },
+      { "name": "progress-bar", "value": "240ms ease-out", "purpose": "Perubahan lebar bilah progres keseluruhan di sidebar." },
+      { "name": "dialog-enter", "value": "180ms cubic-bezier(.2,.8,.25,1)", "purpose": "Masuknya dialog modal dan toast dengan translate 6px." },
+      { "name": "overlay-fade", "value": "140ms ease-out", "purpose": "Fade-in backdrop dialog." }
+    ],
+    "breakpoints": [
+      { "name": "laptop-compact", "value": "1110px" },
+      { "name": "tablet", "value": "835px" },
+      { "name": "mobile", "value": "570px" },
+      { "name": "mobile-narrow", "value": "365px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Tombol aksi utama untuk menambah atau menyimpan pekerjaan dan user.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg><span>Tambah pekerjaan</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; gap: 7px; height: 39px; padding: 0 14px; border: 0; border-radius: 8px; background: #5142d6; color: #ffffff; font: 650 13px/1 Geist, 'Segoe UI', sans-serif; cursor: pointer; transition: background 150ms; } .ds-btn-primary:hover { background: #4335bc; } .ds-btn-primary:active { background: #372ba5; } .ds-btn-primary:focus-visible { outline: 2px solid #654de1; outline-offset: 3px; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Tombol sekunder untuk filter, pengurutan, edit inline, atau batal.",
+      "html": "<button type=\"button\" class=\"ds-btn-outline\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m3 16 4 4 4-4\"/><path d=\"M7 20V4\"/><path d=\"m21 8-4-4-4 4\"/><path d=\"M17 4v16\"/></svg><span>Terbaru</span></button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; gap: 6px; height: 35px; padding: 0 12px; border: 1px solid #e2dfeb; border-radius: 8px; background: #ffffff; color: #403955; font: 650 12px/1 Geist, 'Segoe UI', sans-serif; cursor: pointer; transition: background 150ms, color 150ms; } .ds-btn-outline:hover { background: #f3f0ff; color: #4938c5; } .ds-btn-outline:active { background: #e8e3ff; } .ds-btn-outline:focus-visible { outline: 2px solid #654de1; outline-offset: 3px; }"
+    },
+    {
+      "name": "Search Input",
+      "kind": "input",
+      "refersTo": "input-control",
+      "description": "Kolom pencarian toolbar untuk mencocokkan judul, catatan, atau nama user.",
+      "html": "<div class=\"ds-search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-input\" type=\"search\" placeholder=\"Cari pekerjaan…\" aria-label=\"Cari pekerjaan\" /></div>",
+      "css": ".ds-search { position: relative; max-width: 280px; } .ds-search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: #77718a; pointer-events: none; } .ds-input { width: 100%; box-sizing: border-box; height: 35px; padding: 6px 10px 6px 35px; border: 1px solid #dedbe8; border-radius: 8px; background: #ffffff; color: #1b1930; font: 500 12px/1.4 Geist, 'Segoe UI', sans-serif; caret-color: #5142d6; } .ds-input::placeholder { color: #716c83; } .ds-input:focus-visible { outline: 2px solid #654de1; outline-offset: 2px; }"
+    },
+    {
+      "name": "Sidebar Navigation Item",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Item navigasi halaman atau filter status dengan penghitung tabular.",
+      "html": "<div class=\"ds-nav\"><button type=\"button\" class=\"ds-nav-item ds-nav-active\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"5\" width=\"6\" height=\"6\" rx=\"1\"/><path d=\"m3 17 2 2 4-4\"/><path d=\"M13 6h8M13 12h8M13 18h8\"/></svg><span>Pekerjaan</span><span class=\"ds-nav-count\">3</span></button><button type=\"button\" class=\"ds-nav-item\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75\"/></svg><span>Master User</span><span class=\"ds-nav-count\">4</span></button></div>",
+      "css": ".ds-nav { display: grid; gap: 4px; width: 204px; font-family: Geist, 'Segoe UI', sans-serif; } .ds-nav-item { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; height: 41px; padding: 7px 10px 7px 12px; border: 0; border-radius: 9px; background: transparent; color: #504d65; font: 650 13px/1 Geist, 'Segoe UI', sans-serif; text-align: left; cursor: pointer; transition: background 160ms, color 160ms; } .ds-nav-item svg { color: #6257b7; } .ds-nav-item:hover { background: #f6f5fb; } .ds-nav-item:focus-visible { outline: 2px solid #654de1; outline-offset: 2px; } .ds-nav-active { background: #efecff; color: #4939be; font-weight: 750; } .ds-nav-active svg { color: #5142d6; } .ds-nav-count { min-width: 22px; text-align: center; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: #747187; } .ds-nav-active .ds-nav-count { background: #e4dfff; color: #4d3cc8; border-radius: 5px; padding: 2px 4px; }"
+    },
+    {
+      "name": "Status Filter Card",
+      "kind": "card",
+      "refersTo": "status-card",
+      "description": "Kartu ringkasan status yang berfungsi ganda sebagai filter cepat di dasbor.",
+      "html": "<button type=\"button\" class=\"ds-status-card\" aria-pressed=\"false\"><span class=\"ds-status-icon\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><polygon points=\"10 8 16 12 10 16 10 8\"/></svg></span><span class=\"ds-status-meta\"><span class=\"ds-status-label\">Dikerjakan</span><strong>4</strong></span></button>",
+      "css": ".ds-status-card { display: flex; align-items: center; gap: 13px; min-width: 190px; height: 88px; padding: 13px 15px; border: 1px solid #e8e6f0; border-radius: 12px; background: #ffffff; color: #1b1930; font-family: Geist, 'Segoe UI', sans-serif; text-align: left; cursor: pointer; transition: background 160ms, border-color 160ms; } .ds-status-card:hover { background: #fcfbff; border-color: #cfc8ec; } .ds-status-card:active { background: #f9f7ff; border-color: #b8aef1; } .ds-status-card:focus-visible { outline: 2px solid #654de1; outline-offset: 3px; } .ds-status-icon { width: 41px; height: 41px; display: grid; place-items: center; border-radius: 10px; background: #eeebff; color: #4941b9; } .ds-status-meta { display: grid; gap: 2px; } .ds-status-label { font-size: 12px; font-weight: 700; color: #686578; } .ds-status-meta strong { font-size: 25px; line-height: 1.2; font-weight: 800; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "Status Trigger Chip",
+      "kind": "chip",
+      "refersTo": "status-chip-doing",
+      "description": "Tombol chip status interaktif dengan sinyal ikon, warna tint, dan teks.",
+      "html": "<button type=\"button\" class=\"ds-status-chip\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><polygon points=\"10 8 16 12 10 16 10 8\"/></svg><span>Dikerjakan</span><svg width=\"13\" height=\"13\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"m6 9 6 6 6-6\"/></svg></button>",
+      "css": ".ds-status-chip { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 3px 7px; border: 1px solid transparent; border-radius: 7px; background: #eeebff; color: #4941b9; font: 750 10.5px/1 Geist, 'Segoe UI', sans-serif; cursor: pointer; transition: border-color 150ms; } .ds-status-chip:hover { border-color: #4941b9; } .ds-status-chip:focus-visible { outline: 2px solid #654de1; outline-offset: 2px; }"
+    },
+    {
+      "name": "User Assignee Chip",
+      "kind": "chip",
+      "description": "Chip penanggung jawab dengan avatar inisial bertint pastel deterministik.",
+      "html": "<span class=\"ds-user-chip\"><span class=\"ds-user-avatar\">NP</span><span>Nadia Putri</span></span>",
+      "css": ".ds-user-chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 1px 7px 1px 2px; border: 1px solid #f0dcb4; border-radius: 999px; background: #fff0d6; color: #7d4708; font: 700 10.5px/1.2 Geist, 'Segoe UI', sans-serif; } .ds-user-avatar { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 999px; background: #ffffffb8; color: #7d4708; font-size: 8.5px; font-weight: 800; }"
+    },
+    {
+      "name": "Timeline Activity Card",
+      "kind": "card",
+      "refersTo": "timeline-card",
+      "description": "Kartu aktivitas pada mode Card Timeline berisi jenis kejadian, transisi, catatan, user, dan tenggat.",
+      "html": "<article class=\"ds-tl-card\"><div class=\"ds-tl-top\"><span class=\"ds-tl-kind\">Status diubah</span><time>12.57</time></div><div class=\"ds-tl-title\">Susun laporan evaluasi bulanan</div><div class=\"ds-tl-transition\"><span class=\"ds-badge-todo\">Belum dikerjakan</span><span>&rarr;</span><span class=\"ds-badge-done\">Selesai</span></div><p class=\"ds-tl-notes\">Kumpulkan angka penyelesaian dari seluruh lini kerja.</p><div class=\"ds-tl-footer\"><span class=\"ds-user-pill\">BS Budi Santoso</span><span class=\"ds-tl-due\">28 Des 2026</span></div></article>",
+      "css": ".ds-tl-card { display: flex; flex-direction: column; gap: 9px; width: 280px; padding: 14px 15px; border: 1px solid #e8e6f0; border-radius: 12px; background: #faf9fd; color: #1b1930; font-family: Geist, 'Segoe UI', sans-serif; transition: background 160ms, border-color 160ms; } .ds-tl-card:hover { background: #ffffff; border-color: #cfc8ec; } .ds-tl-top { display: flex; justify-content: space-between; align-items: center; } .ds-tl-kind { padding: 2px 8px; border-radius: 6px; background: #e2f5eb; color: #24664e; font-size: 10.5px; font-weight: 750; } .ds-tl-top time { font-size: 11px; font-weight: 700; color: #686578; font-variant-numeric: tabular-nums; } .ds-tl-title { font-size: 14px; font-weight: 800; line-height: 1.35; letter-spacing: -0.015em; } .ds-tl-transition { display: flex; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 740; color: #686578; } .ds-badge-todo { padding: 2px 6px; border-radius: 6px; background: #eeedf3; color: #59576e; } .ds-badge-done { padding: 2px 6px; border-radius: 6px; background: #e2f5eb; color: #24664e; } .ds-tl-notes { margin: 0; font-size: 12px; line-height: 1.45; color: #686578; } .ds-tl-footer { display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid #ece9f4; font-size: 11px; color: #686578; } .ds-user-pill { padding: 2px 7px; border-radius: 999px; background: #eeebff; color: #4436b0; font-size: 10.5px; font-weight: 700; } .ds-tl-due { font-weight: 650; font-variant-numeric: tabular-nums; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Ledger",
+    "overview": "Ruangkerja dirancang sebagai buku kerja digital yang tenang, presisi, dan mudah dipindai (mode Operate). Kanvas lavender sangat muda memberi jarak lembut bagi panel-panel putih yang menjadi tempat utama daftar pekerjaan, riwayat aktivitas, dan Master User. Tidak ada ornamen yang berlomba merebut perhatian — aksen indigo disimpan khusus untuk tindakan utama, navigasi aktif, dan indikator fokus.\n\nIlustrasi hero di halaman Pekerjaan memakai metafora tumpukan lembar kerja bercentang yang diturunkan langsung dari logo vektor asli (`public/logo.svg`). Setiap status dan penanggung jawab dibedakan lewat kombinasi warna tint pastel lembut, ikon konsisten (`lucide-react`), dan teks eksplisit sehingga cepat dikenali tanpa membebani mata.",
+    "keyCharacteristics": [
+      "Permukaan datar berlapis tonal: kanvas lavender muda (`#f7f7fb`), panel putih (`#ffffff`), dan permukaan bantu (`#faf9fd`).",
+      "Satu aksen utama indigo (`#5142d6`) untuk aksi primer, status aktif, dan cincin fokus keyboard (`#654de1`).",
+      "Tipografi tunggal Geist Variable yang melayani judul, tabel, kontrol, dan angka tabular tanpa font dekoratif.",
+      "Pemisahan visual memakai batas tipis `1px` dan tint lembut; bayangan hanya muncul pada lapisan melayang (menu, dialog, dan toast).",
+      "Konsistensi lintas rute: Pekerjaan (`/`) dan Master User (`/users`) berbagi struktur sidebar, topbar, dialog, dan token kontrol yang identik."
+    ],
+    "rules": [
+      {
+        "name": "The One Accent Rule",
+        "body": "Gunakan indigo solid (`#5142d6`) hanya untuk aksi utama, status aktif, dan bilah progres; seluruh konten informasi tetap berada di permukaan netral atau tint pastel.",
+        "section": "colors"
+      },
+      {
+        "name": "The Triple-Signal Status Rule",
+        "body": "Setiap status wajib menampilkan kombinasi ikon, warna tint, dan label teks bahasa Indonesia agar tidak bergantung pada persepsi warna saja.",
+        "section": "colors"
+      },
+      {
+        "name": "The Single Elevation Rule",
+        "body": "Nyatakan elevasi satu kali per elemen: kartu dan panel memakai border `1px` tanpa bayangan lebar; hanya overlay melayang (menu, dialog, toast) yang menggunakan `box-shadow`.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do pertahankan batas tipis `1px solid #e8e6f0` dan permukaan tonal (`#f7f7fb`, `#ffffff`, `#faf9fd`) untuk memisahkan struktur halaman.",
+      "Do gunakan angka tabular (`font-variant-numeric: tabular-nums`) pada semua penghitung status, badge penggunaan user, tanggal, dan jam Timeline.",
+      "Do gabungkan warna, ikon `lucide-react`, dan label bahasa Indonesia pada setiap status serta jenis aktivitas.",
+      "Do tampilkan status kosong, loading skeleton, banner offline/error, dan tombol hapus terkunci secara eksplisit beserta alasannya.",
+      "Do pastikan fokus keyboard (`2px solid #654de1`, offset `3px`) dan pengembalian fokus dialog selalu berfungsi, serta hormati `prefers-reduced-motion`."
+    ],
+    "donts": [
+      "Don't tambahkan garis warna tebal di satu sisi kartu atau kotak membulat untuk menandai status atau aktivitas.",
+      "Don't tumpuk border `1px` dan `box-shadow` lebar pada kartu statis atau panel daftar.",
+      "Don't gunakan aksen indigo solid (`#5142d6`) untuk dekorasi latar kartu atau elemen non-interaktif.",
+      "Don't perkenalkan keluarga font display terpisah atau emoji/simbol Unicode sebagai pengganti ikon UI.",
+      "Don't izinkan navigasi seluler atau badge penggunaan bertumpuk maupun terpotong di lebar `320px`."
+    ]
+  }
+}

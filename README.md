@@ -44,6 +44,7 @@ Konfigurasi PM2 ada di [ecosystem.config.cjs](ecosystem.config.cjs) dan otomatis
 - **Mengubah port**: ubah `PORT` di `.env` (atau kirim lewat shell, mis. `PORT=4000`), lalu jalankan `npm run pm2:reload`.
 - **Memantau & menghentikan**: `npm run pm2:logs` dan `npm run pm2:stop`.
 - **Menjalankan otomatis saat boot**: `pm2 startup` lalu ikuti instruksi yang ditampilkan PM2.
+- **Reverse proxy Apache2** (termasuk akses subpath `x.x.x.x/ruang-kerja`): lihat [docs/DEPLOY-APACHE2.md](docs/DEPLOY-APACHE2.md).
 
 ## Penyimpanan
 

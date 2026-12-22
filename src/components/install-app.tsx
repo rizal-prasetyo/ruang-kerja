@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Download, Share } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { basePath, withBasePath } from "@/lib/base-path";
 
 type InstallPrompt = Event & {
   prompt: () => Promise<unknown>;
@@ -33,7 +34,8 @@ export function InstallApp() {
     window.addEventListener("appinstalled", finish);
 
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).catch((error: unknown) => {
+      const scope = basePath ? `${basePath}/` : "/";
+      void navigator.serviceWorker.register(withBasePath("/sw.js"), { scope, updateViaCache: "none" }).catch((error: unknown) => {
         console.warn("Ruangkerja tidak dapat menyiapkan akses offline.", error);
       });
     }

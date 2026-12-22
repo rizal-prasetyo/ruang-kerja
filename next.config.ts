@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 
+const rawBasePath = (process.env.BASE_PATH ?? process.env.NEXT_PUBLIC_BASE_PATH ?? "").trim().replace(/\/+$/, "");
+const basePath = !rawBasePath || rawBasePath === "/"
+  ? ""
+  : (rawBasePath.startsWith("/") ? rawBasePath : `/${rawBasePath}`);
+
 const config: NextConfig = {
+  ...(basePath ? { basePath } : {}),
+  env: { NEXT_PUBLIC_BASE_PATH: basePath },
   devIndicators: false,
   poweredByHeader: false,
   async headers() {
@@ -15,4 +22,3 @@ const config: NextConfig = {
 };
 
 export default config;
-

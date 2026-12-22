@@ -19,6 +19,7 @@ import { DeleteWorkDialog, WorkEditor } from "@/components/work-dialog";
 import { WorkTimeline, type TimelineMode } from "@/components/work-timeline";
 import { useUsers } from "@/components/use-users";
 import { useWork } from "@/components/use-work";
+import { withBasePath } from "@/lib/base-path";
 import { localDateKey, statusLabels, statuses, type Status, type UserSummary, type Work } from "@/lib/work";
 
 type Filter = "all" | Status;
@@ -164,7 +165,7 @@ export function Dashboard() {
       <a className="skip-link" href="#work-list">Lewati ke daftar pekerjaan</a>
       <aside className="sidebar">
         <button className="brand" onClick={() => { selectFilter("all"); setUserFilter("all"); setQuery(""); }}>
-          <img src="/logo.svg" width="38" height="38" alt="" />
+          <img src={withBasePath("/logo.svg")} width="38" height="38" alt="" />
           <span>Ruangkerja</span>
         </button>
         <div className="sidebar-body">

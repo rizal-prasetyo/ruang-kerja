@@ -14,6 +14,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 const hostname = (process.env.HOSTNAME ?? "127.0.0.1").trim() || "127.0.0.1";
 const dbPath = process.env.WORKLIST_DB_PATH?.trim();
+const basePath = process.env.BASE_PATH?.trim();
 
 module.exports = {
   apps: [
@@ -33,6 +34,7 @@ module.exports = {
         NODE_ENV: "production",
         PORT: String(port),
         HOSTNAME: hostname,
+        ...(basePath ? { BASE_PATH: basePath } : {}),
         ...(dbPath ? { WORKLIST_DB_PATH: dbPath } : {}),
       },
     },

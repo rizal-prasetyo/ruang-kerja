@@ -1,15 +1,21 @@
-const CACHE = "ruangkerja-shell-v3";
-const SHELLS = ["/", "/users"];
-const APP_FILES = ["/logo.svg", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png", "/icons/apple-touch-icon.png"];
-const staticPath = (pathname) => pathname.startsWith("/_next/static/") || APP_FILES.includes(pathname);
+const CACHE = "ruangkerja-shell-v4";
+const BASE = new URL(self.registration.scope).pathname.replace(/\/+$/, "");
+const SHELLS = [BASE || "/", `${BASE}/users`];
+const APP_FILES = [
+  `${BASE}/logo.svg`,
+  `${BASE}/icons/icon-192.png`,
+  `${BASE}/icons/icon-512.png`,
+  `${BASE}/icons/maskable-512.png`,
+  `${BASE}/icons/apple-touch-icon.png`,
+];
+const ESCAPED_BASE = BASE.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const CHUNK_PATTERN = new RegExp(`(?:src|href)="(${ESCAPED_BASE}\\/_next\\/static\\/[^"]+)"`, "g");
+const staticPath = (pathname) => pathname.startsWith(`${BASE}/_next/static/`) || APP_FILES.includes(pathname);
 
 async function storeShell(cache, path, response) {
   if (!response.ok || !response.headers.get("content-type")?.includes("text/html")) return;
   const markup = await response.clone().text();
-  const chunks = [...new Set(Array.from(
-    markup.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g),
-    ([, chunk]) => chunk,
-  ))];
+  const chunks = [...new Set(Array.from(markup.matchAll(CHUNK_PATTERN), ([, chunk]) => chunk))];
   const existing = await Promise.all(chunks.map((chunk) => cache.match(chunk)));
   await cache.addAll(chunks.filter((_, index) => !existing[index]));
   await cache.put(path, response);

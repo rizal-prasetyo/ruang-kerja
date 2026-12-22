@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { withBasePath } from "@/lib/base-path";
 import type { UserInput, UserSummary } from "@/lib/work";
 
 type LoadState = "loading" | "ready" | "offline" | "error";
@@ -56,7 +57,7 @@ export function useUsers() {
 
     try {
       if (!navigator.onLine) throw new TypeError("offline");
-      const items = await request<UserSummary[]>("/api/users", { signal: controller.signal });
+      const items = await request<UserSummary[]>(withBasePath("/api/users"), { signal: controller.signal });
       if (!controller.signal.aborted) {
         commit(items);
         setState("ready");
@@ -97,7 +98,7 @@ export function useUsers() {
     setSaving(true);
 
     try {
-      const result = await request<UserSummary | undefined>(id ? `/api/users/${id}` : "/api/users", {
+      const result = await request<UserSummary | undefined>(withBasePath(id ? `/api/users/${id}` : "/api/users"), {
         method,
         ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
       });

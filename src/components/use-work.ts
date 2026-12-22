@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { withBasePath } from "@/lib/base-path";
 import type { Work } from "@/lib/work";
 
 type LoadState = "loading" | "ready" | "offline" | "error";
@@ -55,7 +56,7 @@ export function useWork() {
 
     try {
       if (!navigator.onLine) throw new TypeError("offline");
-      const items = await request<Work[]>("/api/work", { signal: controller.signal });
+      const items = await request<Work[]>(withBasePath("/api/work"), { signal: controller.signal });
       if (!controller.signal.aborted) {
         commit(items);
         setState("ready");
@@ -96,7 +97,7 @@ export function useWork() {
     setSaving(true);
 
     try {
-      const result = await request<Work | undefined>(id ? `/api/work/${id}` : "/api/work", {
+      const result = await request<Work | undefined>(withBasePath(id ? `/api/work/${id}` : "/api/work"), {
         method,
         ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
       });

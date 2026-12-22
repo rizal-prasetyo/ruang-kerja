@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { InstallApp } from "@/components/install-app";
 import { UserAvatar } from "@/components/user-chips";
 import { useUsers } from "@/components/use-users";
+import { withBasePath } from "@/lib/base-path";
 import { workLimits, type UserInput, type UserSummary } from "@/lib/work";
 
 type UserEditState = { user?: UserSummary };
@@ -41,7 +42,7 @@ export function UsersManager() {
       <a className="skip-link" href="#users-list">Lewati ke daftar user</a>
       <aside className="sidebar">
         <Link className="brand" href="/">
-          <img src="/logo.svg" width="38" height="38" alt="" />
+          <img src={withBasePath("/logo.svg")} width="38" height="38" alt="" />
           <span>Ruangkerja</span>
         </Link>
         <div className="sidebar-body">

@@ -57,6 +57,7 @@ Ringkasan operasional berupa jumlah per status dan rasio selesai. Impor dan eksp
 3. Status Batal dan timeline aktivitas.
 
 4. Mode Card pada Timeline, Master User (`/users`), penugasan multi-user, filter user, dan riwayat penanggung jawab.
+5. Tampilan papan Kanban lima kolom (termasuk Batal) dengan drag-and-drop, pemindahan status aksesibel, dan pengurutan per kolom.
 
 ## 9. Timeline aktivitas pekerjaan
 
@@ -95,4 +96,18 @@ Sebagai pengguna, saya dapat beralih antara tampilan Timeline Ringkas dan Card u
 - Setiap kartu menampilkan jenis aktivitas, waktu, judul pekerjaan, transisi status atau perubahan penanggung jawab, cuplikan catatan bila ada, tenggat, dan penanggung jawab saat ini.
 - Pencarian, filter status, dan filter user berlaku di mode Ringkas maupun Card.
 - Mode Card dapat dibaca offline dari snapshot terakhir.
+
+## 12. Tampilan Kanban
+
+Sebagai pengguna, saya dapat memantau sebaran pekerjaan per status dalam bentuk papan kolom Kanban dan memindahkan status pekerjaan secara langsung.
+
+### Kriteria penerimaan
+
+- Tab tampilan **Kanban** tersedia di toolbar utama halaman `/` sejajar dengan **Daftar** dan **Timeline** (serta dapat dibuka langsung via `?view=kanban`).
+- Papan Kanban menampilkan 5 kolom sesuai lima status (`Belum dikerjakan`, `Dikerjakan`, `Pending`, `Selesai`, `Batal`), masing-masing memiliki header berisi ikon status, label teks bahasa Indonesia, jumlah kartu (angka tabular), dan tombol tambah cepat pekerjaan untuk status kolom tersebut.
+- Kartu pekerjaan dapat dipindahkan antar kolom melalui drag-and-drop maupun melalui menu pindah status pada kartu (untuk keyboard dan perangkat sentuh); perubahan status langsung tersimpan ke SQLite dan otomatis tercatat pada Timeline.
+- Urutan kartu di dalam tiap kolom mengikuti pilihan pengurutan toolbar (`Terbaru`, `Terlama`, `Tenggat terdekat`).
+- Setiap kartu menampilkan judul (dapat diklik untuk membuka detail/edit), cuplikan catatan bila ada, penanggung jawab dengan menu ubah cepat, tenggat (dengan penanda lewat tenggat untuk status aktif), serta aksi edit dan hapus.
+- Pencarian, filter status, dan filter user berlaku pada papan Kanban (saat filter satu status aktif, papan memfokuskan kolom status tersebut).
+- Tampilan Kanban nyaman digunakan pada desktop dan ponsel (termasuk lebar `390 px` dan `320 px`) tanpa overflow horizontal, serta dapat dibaca secara offline dari snapshot terakhir dengan aksi tulis dinonaktifkan.
 

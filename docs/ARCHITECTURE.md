@@ -18,13 +18,13 @@ flowchart LR
 ## Struktur
 
 - `src/app` memuat halaman (`/` dan `/users`), route handler (`/api/work` dan `/api/users`), manifest, dan CSS.
-- `src/components` memuat dasbor, manajemen user, timeline, formulir, chip user, instalasi dan primitive UI.
+- `src/components` memuat dasbor, manajemen user, papan kanban (`work-kanban.tsx`), timeline, formulir, chip user, instalasi dan primitive UI.
 - `src/lib` memuat model, validasi dan penyimpanan.
 - `public` memuat service worker dan ikon.
 
 ## State dan offline
 
-State UI, filter status, filter user, pencarian, pilihan Daftar atau Timeline, sub-mode Timeline (`Ringkas` atau `Card`), dan dialog hidup di React. Pekerjaan beserta riwayatnya disimpan ke `localStorage` (`ruangkerja:work-v1`) dan daftar Master User disimpan ke `localStorage` (`ruangkerja:users-v1`) setelah pembacaan atau penulisan berhasil. Saat jaringan pulih, dasbor dan halaman `/users` mengambil data otoritatif. Cache service worker mencakup shell (`/` dan `/users`) dan aset statis. Route JSON dilayani server.
+State UI, filter status, filter user, pencarian, pengurutan, pilihan tampilan (`Daftar`, `Kanban`, atau `Timeline`), sub-mode Timeline (`Ringkas` atau `Card`), dan dialog hidup di React. Pemindahan kartu antar kolom pada Kanban memanggil `PATCH /api/work/{id}` yang sama dengan tabel sehingga riwayat status otomatis tercatat tanpa perubahan skema database (`PRAGMA user_version = 2`). Pekerjaan beserta riwayatnya disimpan ke `localStorage` (`ruangkerja:work-v1`) dan daftar Master User disimpan ke `localStorage` (`ruangkerja:users-v1`) setelah pembacaan atau penulisan berhasil. Saat jaringan pulih, dasbor dan halaman `/users` mengambil data otoritatif. Cache service worker mencakup shell (`/` dan `/users`) dan aset statis. Route JSON dilayani server.
 
 Migrasi transaksional menaikkan skema ke `PRAGMA user_version = 2`: dari v0 menyalin pekerjaan lama ke skema yang menerima status Batal dan `work_activity`, lalu dari v1 menambahkan `users`, `work_assignee`, kolom `kind` pada `work_activity`, dan `work_activity_user`. Trigger SQLite mencatat pembuatan dan perubahan status; perubahan penanggung jawab dicatat dalam transaksi yang sama dengan mutasi pekerjaan. Penghapusan pekerjaan turut menghapus relasi dan aktivitasnya, sedangkan penghapusan user dicegah bila masih direferensikan.
 

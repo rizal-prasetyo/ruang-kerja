@@ -86,7 +86,7 @@ type Work = WorkInput & { id: string; createdAt: string; updatedAt: string; assi
 
 Error berbentuk `{ "error": "Pesan yang dapat ditindaklanjuti" }`. Input tidak valid menghasilkan 400, permintaan lintas origin dari browser menghasilkan 403, target yang hilang menghasilkan 404, duplikasi nama user atau penghapusan user yang masih terkait pekerjaan/riwayat menghasilkan 409, dan tipe konten selain JSON menghasilkan 415.
 
-Respons API menyertakan larik `assignees` dan `activity` (lengkap dengan `kind` dan penanggung jawab pada aktivitas). Jika `assigneeIds` tidak dikirim pada `PUT /api/work/{id}`, penanggung jawab yang sudah ada dipertahankan. Snapshot browser dari versi awal dapat belum memiliki kolom tersebut.
+Respons API menyertakan larik `assignees` dan `activity` (lengkap dengan `kind` dan penanggung jawab pada aktivitas). Jika `assigneeIds` tidak dikirim pada `PUT /api/work/{id}`, penanggung jawab yang sudah ada dipertahankan. Pemindahan kartu antar kolom Kanban memakai `PATCH /api/work/{id}` dengan payload `{ status }` tanpa memerlukan kolom posisi tambahan di database; urutan kartu di dalam kolom mengikuti `createdAt` atau `dueDate`. Snapshot browser dari versi awal dapat belum memiliki kolom tersebut.
 
 ## Data contoh
 

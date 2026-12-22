@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownUp, CalendarDays, Check, ChevronDown, ChevronRight, Circle, CircleAlert, CircleCheck, CirclePause,
-  CirclePlay, CircleX, ClipboardList, FilePen, History, LayoutGrid, List, ListTodo, MoreHorizontal, Plus, Search,
-  Trash2, UserRound, Users, WifiOff, X,
+  CirclePlay, CircleX, ClipboardList, Columns3, FilePen, History, LayoutGrid, List, ListTodo, MoreHorizontal, Plus,
+  Search, Trash2, UserRound, Users, WifiOff, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { InstallApp } from "@/components/install-app";
 import { UserAvatar, UserChipList } from "@/components/user-chips";
 import { DeleteWorkDialog, WorkEditor } from "@/components/work-dialog";
+import { WorkKanban } from "@/components/work-kanban";
 import { WorkTimeline, type TimelineMode } from "@/components/work-timeline";
 import { useUsers } from "@/components/use-users";
 import { useWork } from "@/components/use-work";
@@ -68,7 +69,7 @@ export function Dashboard() {
   const [userFilter, setUserFilter] = useState<UserFilter>("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("newest");
-  const [view, setView] = useState<"list" | "timeline">("list");
+  const [view, setView] = useState<"list" | "kanban" | "timeline">("list");
   const [timelineMode, setTimelineMode] = useState<TimelineMode>("compact");
   const [editor, setEditor] = useState<EditState>();
   const [deleting, setDeleting] = useState<Work>();
@@ -86,7 +87,8 @@ export function Dashboard() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("view") === "timeline") setView("timeline");
+    const paramView = params.get("view");
+    if (paramView === "timeline" || paramView === "kanban") setView(paramView);
     if (params.get("mode") === "card") setTimelineMode("card");
   }, []);
 
@@ -114,16 +116,16 @@ export function Dashboard() {
     return [item.title, item.notes, ...assignees.map((user) => user.name)]
       .some((text) => text.toLocaleLowerCase("id").includes(searchTerm));
   });
-  if (view === "list") visible.sort((a, b) => sortWork(a, b, sort));
+  if (view === "list" || view === "kanban") visible.sort((a, b) => sortWork(a, b, sort));
 
   function selectFilter(next: Filter) {
     setFilter(next);
     setActionError("");
   }
 
-  function openEditor(work?: Work, trigger?: HTMLElement) {
+  function openEditor(work?: Work, trigger?: HTMLElement, statusOverride?: Status) {
     returnFocus.current = trigger ?? addButton.current;
-    setEditor({ work, initialStatus: filter === "all" ? "todo" : filter });
+    setEditor({ work, initialStatus: statusOverride ?? (filter === "all" ? "todo" : filter) });
   }
 
   async function updateStatus(item: Work, status: Status) {
@@ -256,7 +258,9 @@ export function Dashboard() {
           <section id="work-list" className="list-section" aria-labelledby="list-heading" tabIndex={-1}>
             <div className="list-top">
               <div>
-                <h2 id="list-heading">{view === "timeline" ? "Timeline pekerjaan" : "Daftar pekerjaan"}</h2>
+                <h2 id="list-heading">
+                  {view === "timeline" ? "Timeline pekerjaan" : view === "kanban" ? "Papan Kanban" : "Daftar pekerjaan"}
+                </h2>
                 <p>{work ? `${list.length} pekerjaan tercatat` : "Catatan pekerjaan Anda"}</p>
               </div>
               <Button ref={addButton} className="add-button" disabled={busy} onClick={(event) => openEditor(undefined, event.currentTarget)}>
@@ -280,6 +284,9 @@ export function Dashboard() {
                 <div className="view-switch" role="group" aria-label="Tampilan pekerjaan">
                   <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
                     <ListTodo size={16} aria-hidden="true" />Daftar
+                  </button>
+                  <button type="button" aria-pressed={view === "kanban"} onClick={() => setView("kanban")}>
+                    <Columns3 size={16} aria-hidden="true" />Kanban
                   </button>
                   <button type="button" aria-pressed={view === "timeline"} onClick={() => setView("timeline")}>
                     <History size={16} aria-hidden="true" />Timeline
@@ -343,7 +350,7 @@ export function Dashboard() {
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
-                  {view === "list" && <DropdownMenu modal={false}>
+                  {(view === "list" || view === "kanban") && <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
                       <Button variant="outline" size="sm" aria-label={`Urutkan pekerjaan: ${sortLabels[sort]}`} className="sort-button">
                         <ArrowDownUp aria-hidden="true" /><span>{sortLabels[sort]}</span><ChevronDown className="sort-caret" aria-hidden="true" />
@@ -370,6 +377,20 @@ export function Dashboard() {
                 </div>
               ) : visible.length && view === "timeline" ? (
                 <WorkTimeline work={visible} mode={timelineMode} today={today} onOpen={openEditor} />
+              ) : visible.length && view === "kanban" ? (
+                <WorkKanban
+                  work={visible}
+                  users={userList}
+                  activeFilter={filter}
+                  busy={busy}
+                  today={today}
+                  onStatus={(item, status) => void updateStatus(item, status)}
+                  onToggleAssignee={(item, userId) => void toggleAssignee(item, userId)}
+                  onAddInStatus={(status, trigger) => openEditor(undefined, trigger, status)}
+                  onEdit={(item, trigger) => openEditor(item, trigger)}
+                  onDelete={(item, trigger) => { returnFocus.current = trigger; setDeleting(item); }}
+                  onClearStatusFilter={() => selectFilter("all")}
+                />
               ) : visible.length ? (
                 <table className="work-table">
                   <thead>
@@ -398,7 +419,8 @@ export function Dashboard() {
                   <div className="empty-visual" aria-hidden="true">
                     <span className="empty-tile tile-back" /><span className="empty-tile tile-front">
                       {searchTerm ? <Search size={28} /> : !work ? <WifiOff size={27} /> :
-                        view === "timeline" ? <History size={29} /> : <ClipboardList size={29} />}
+                        view === "timeline" ? <History size={29} /> :
+                        view === "kanban" ? <Columns3 size={29} /> : <ClipboardList size={29} />}
                     </span>
                     <span className="empty-spark" />
                   </div>

@@ -4,7 +4,7 @@
 
 ## Struktur dan navigasi
 
-Aplikasi memiliki dua halaman utama: **Pekerjaan** (`/`) dan **Master User** (`/users`). Sidebar desktop menampilkan navigasi antar halaman serta (di `/`) filter status dan progres keseluruhan. Di layar kecil, navigasi ringkas ke Master User tampil di header dan kartu status menjadi filter. Daftar dan Timeline berbagi pencarian, filter status, dan filter user. Di Timeline, sub-toggle **Ringkas / Card** beralih antara daftar vertikal dan grid kartu responsif per tanggal. Dialog digunakan untuk tambah/edit pekerjaan, tambah/edit user, dan konfirmasi penghapusan.
+Aplikasi memiliki dua halaman utama: **Pekerjaan** (`/`) dan **Master User** (`/users`). Sidebar desktop menampilkan navigasi antar halaman serta (di `/`) filter status dan progres keseluruhan. Di layar kecil, navigasi ringkas ke Master User tampil di header dan kartu status menjadi filter. Tampilan **Daftar**, **Kanban**, dan **Timeline** berbagi pencarian, filter status, dan filter user; **Daftar** dan **Kanban** juga berbagi kontrol pengurutan (`Terbaru`, `Terlama`, `Tenggat terdekat`). Di Kanban, lima kolom status memakai jalur tonal lembut (`#faf9fd`) dengan kartu putih berbatas tunggal `1px`, header tiga sinyal (ikon, tint status, label + penghitung tabular), target lepas drag-and-drop bernada aksen indigo (`#efecff`), dan susunan kolom vertikal penuh di ponsel (`<= 680px`). Di Timeline, sub-toggle **Ringkas / Card** beralih antara daftar vertikal dan grid kartu responsif per tanggal. Dialog digunakan untuk tambah/edit pekerjaan, tambah/edit user, dan konfirmasi penghapusan.
 
 ## Token visual
 

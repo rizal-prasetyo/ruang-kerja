@@ -48,3 +48,15 @@ Pengujian API produksi memverifikasi migrasi dari database lama, perubahan statu
 - [ ] Daftar pekerjaan dan daftar user terakhir dapat dibaca offline (snapshot `ruangkerja:work-v1`, `ruangkerja:users-v1`, dan cache service worker `ruangkerja-shell-v3` untuk `/` serta `/users` sudah diimplementasikan; pengujian mode offline browser belum dijalankan pada sesi ini).
 
 Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (migrasi v0→v2 dan v1→v2, CRUD user, duplikasi 409, larangan hapus user terpakai/riwayat 409, perubahan nama tercermin di pekerjaan & riwayat, multi-assignee, aktivitas `created`/`status`/`assignees`, cascade delete pekerjaan, respons HTML `/users`), serta tangkapan layar produksi pada 1440 px, 390 px, dan 320 px untuk Daftar, Timeline Ringkas, Timeline Card, dan Master User.
+
+## Tahap 5 · Tampilan Kanban
+
+- [x] Tab tampilan **Kanban** tersedia di toolbar utama halaman `/` sejajar dengan **Daftar** dan **Timeline** (serta dapat dibuka langsung via `?view=kanban`).
+- [x] Papan Kanban menampilkan 5 kolom sesuai lima status (`Belum dikerjakan`, `Dikerjakan`, `Pending`, `Selesai`, `Batal`), masing-masing memiliki header berisi ikon status, label teks bahasa Indonesia, jumlah kartu (angka tabular), dan tombol tambah cepat pekerjaan untuk status kolom tersebut.
+- [x] Kartu pekerjaan dapat dipindahkan antar kolom melalui drag-and-drop maupun melalui menu pindah status pada kartu (untuk keyboard dan perangkat sentuh); perubahan status langsung tersimpan ke SQLite dan otomatis tercatat pada Timeline.
+- [x] Urutan kartu di dalam tiap kolom mengikuti pilihan pengurutan toolbar (`Terbaru`, `Terlama`, `Tenggat terdekat`).
+- [x] Setiap kartu menampilkan judul (dapat diklik untuk membuka detail/edit), cuplikan catatan bila ada, penanggung jawab dengan menu ubah cepat, tenggat (dengan penanda lewat tenggat untuk status aktif), serta aksi edit dan hapus.
+- [x] Pencarian, filter status, dan filter user berlaku pada papan Kanban (saat filter satu status aktif, papan memfokuskan kolom status tersebut).
+- [x] Tampilan Kanban nyaman digunakan pada desktop dan ponsel (termasuk lebar `390 px` dan `320 px`) tanpa overflow horizontal, serta dapat dibaca secara offline dari snapshot terakhir dengan aksi tulis dinonaktifkan.
+
+Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (4/4 lolos), pengujian Chromium interaktif pada database SQLite terpisah (pindah tab ke Kanban, 5 kolom utuh di 1440 px, drag-and-drop dengan sorotan target + pencatatan otomatis ke Timeline, pindah status lewat menu aksi kartu, tombol `+` per kolom mempra-pilih status di dialog, filter 1 kolom + tombol `Semua kolom`, mode offline baca-saja, nol exception konsol), serta inspeksi tangkapan layar produksi pada 1440 px, 390 px, dan 320 px tanpa overflow horizontal.

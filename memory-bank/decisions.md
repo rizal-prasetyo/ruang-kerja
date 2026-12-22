@@ -7,4 +7,5 @@
 - Tambahkan Batal sebagai status yang dapat dipilih kembali. Timeline mencatat pembuatan dan perubahan status. Migrasi mempertahankan pekerjaan lama dan menggunakan tanggal pembuatan yang tersimpan sebagai entri awal.
 - Tambahkan Master User tanpa login di `/users` dengan satu field `nama` unik (case-insensitive). Pekerjaan dapat memiliki nol, satu, atau lebih dari satu penanggung jawab, dan setiap pergantian dicatat pada Timeline. User tidak boleh dihapus selama pernah dipakai pada pekerjaan apa pun (termasuk Selesai/Batal) atau tercatat pada riwayat aktivitas.
 - Tambahkan sub-mode `Ringkas` / `Card` pada Timeline; mode Card menyajikan grid kartu responsif per tanggal dengan jenis aktivitas, transisi status/penanggung jawab, catatan singkat, tenggat, dan penanggung jawab.
+- Tambahkan tampilan papan Kanban sebagai tab ketiga (`Daftar` · `Kanban` · `Timeline`) di halaman `/` dengan lima kolom status (termasuk `Batal`), drag-and-drop antar kolom sekaligus fallback menu pindah status untuk keyboard & ponsel, serta urutan kartu mengikuti pengurutan (`Terbaru`, `Terlama`, `Tenggat terdekat`) tanpa perubahan skema SQLite (RFC-003).
 

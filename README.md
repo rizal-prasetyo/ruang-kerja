@@ -26,6 +26,25 @@ Di Chrome atau Edge, pilih **Pasang aplikasi**. Di Safari seluler, pilih **Bagik
 
 Setelah data berhasil dimuat, browser dapat membuka daftar dan timeline terakhir secara offline. Penulisan memerlukan koneksi ke server SQLite.
 
+## Deploy dengan PM2
+
+Salin [.env.example](.env.example) menjadi `.env` lalu sesuaikan `PORT`, `HOSTNAME`, dan `WORKLIST_DB_PATH` sesuai kebutuhan.
+
+```sh
+cp .env.example .env
+npm ci
+npm run build
+npm run pm2:start
+pm2 save
+```
+
+Konfigurasi PM2 ada di [ecosystem.config.cjs](ecosystem.config.cjs) dan otomatis membaca `.env` maupun variabel lingkungan shell:
+
+- **Mode `fork` (1 instance)**: diperlukan karena SQLite menyimpan file database lokal pada disk.
+- **Mengubah port**: ubah `PORT` di `.env` (atau kirim lewat shell, mis. `PORT=4000`), lalu jalankan `npm run pm2:reload`.
+- **Memantau & menghentikan**: `npm run pm2:logs` dan `npm run pm2:stop`.
+- **Menjalankan otomatis saat boot**: `pm2 startup` lalu ikuti instruksi yang ditampilkan PM2.
+
 ## Penyimpanan
 
 Perintah standar membatasi akses ke komputer ini. Untuk akses jarak jauh, gunakan disk persisten dan batasi akses ke jaringan privat. Semua orang yang dapat membuka instans ini dapat melihat dan mengubah pekerjaan. Untuk salinan manual, hentikan server dan salin database beserta file pendamping SQLite yang masih ada.

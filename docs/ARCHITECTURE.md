@@ -30,5 +30,5 @@ Migrasi transaksional menaikkan skema ke `PRAGMA user_version = 2`: dari v0 meny
 
 ## Lingkungan dan deployment
 
-`WORKLIST_DB_PATH` bersifat opsional. Gunakan proses Node dengan volume persisten dan akses tulis. SQLite memakai WAL dan batas waktu penguncian. Perintah standar memakai loopback. Akses PWA dari host lain membutuhkan HTTPS. Font dan ikon disajikan oleh aplikasi.
+`PORT` (default `3000`), `HOSTNAME` (default `127.0.0.1`), dan `WORKLIST_DB_PATH` (opsional, default `data/ruangkerja.sqlite`) dapat diatur lewat `.env` atau variabel lingkungan. Deployment produksi memakai PM2 melalui `ecosystem.config.cjs` dalam mode `fork` dengan 1 instance karena SQLite menggunakan file lock lokal. Gunakan proses Node dengan volume persisten dan akses tulis. SQLite memakai WAL dan batas waktu penguncian. Akses PWA dari host lain membutuhkan HTTPS. Font dan ikon disajikan oleh aplikasi.
 

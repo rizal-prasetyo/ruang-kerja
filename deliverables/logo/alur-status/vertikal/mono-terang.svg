@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 112" role="img" aria-labelledby="alur-status-vertikal-mono-terang-title alur-status-vertikal-mono-terang-desc">
+  <title id="alur-status-vertikal-mono-terang-title">Ruangkerja · Alur Status</title>
+  <desc id="alur-status-vertikal-mono-terang-desc">Tiga baris pekerjaan dan satu tanda centang.</desc>
+  <g id="alur-status-vertikal-mono-terang-symbol" transform="translate(48 0)">
+    
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M29 21h17m-17 11h12m-12 11h14M20 21h.01m-.01 11h.01" stroke="#ffffff" stroke-width="3.5" />
+      <path d="m16 42 3 3 6-7" stroke="#ffffff" stroke-width="4" />
+    </g>
+  </g>
+  <g fill="#ffffff"><text x="80" y="99" text-anchor="middle" font-family="Geist, Segoe UI, sans-serif" font-size="26" font-weight="800" letter-spacing="-.9">Ruangkerja</text></g>
+</svg>
+

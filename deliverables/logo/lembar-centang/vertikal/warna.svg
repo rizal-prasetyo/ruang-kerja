@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 112" role="img" aria-labelledby="lembar-centang-vertikal-warna-title lembar-centang-vertikal-warna-desc">
+  <title id="lembar-centang-vertikal-warna-title">Ruangkerja · Lembar Centang</title>
+  <desc id="lembar-centang-vertikal-warna-desc">Lembar kerja dan tanda centang.</desc>
+  <g id="lembar-centang-vertikal-warna-symbol" transform="translate(48 0)">
+    <rect width="64" height="64" rx="16" fill="#5142d6" />
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M39 17H23a4 4 0 0 0-4 4v22a4 4 0 0 0 4 4h18a4 4 0 0 0 4-4v-4M26 25h8M26 32h4" stroke="#ffffff" stroke-width="3.5" />
+      <path d="m33 36 5.5 5.5L49 29" stroke="#caffbd" stroke-width="4" />
+    </g>
+  </g>
+  <g fill="#1b1930"><text x="80" y="99" text-anchor="middle" font-family="Geist, Segoe UI, sans-serif" font-size="26" font-weight="800" letter-spacing="-.9">Ruangkerja</text></g>
+</svg>
+

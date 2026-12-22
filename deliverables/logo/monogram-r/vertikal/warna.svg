@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 112" role="img" aria-labelledby="monogram-r-vertikal-warna-title monogram-r-vertikal-warna-desc">
+  <title id="monogram-r-vertikal-warna-title">Ruangkerja · Monogram R</title>
+  <desc id="monogram-r-vertikal-warna-desc">Huruf R dengan kaki berbentuk tanda centang.</desc>
+  <g id="monogram-r-vertikal-warna-symbol" transform="translate(48 0)">
+    <rect width="64" height="64" rx="16" fill="#5142d6" />
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 45V19h12a8 8 0 0 1 0 16H21" stroke="#ffffff" stroke-width="3.5" />
+      <path d="m31 35 8 11 10-15" stroke="#caffbd" stroke-width="4" />
+    </g>
+  </g>
+  <g fill="#1b1930"><text x="80" y="99" text-anchor="middle" font-family="Geist, Segoe UI, sans-serif" font-size="26" font-weight="800" letter-spacing="-.9">Ruangkerja</text></g>
+</svg>
+

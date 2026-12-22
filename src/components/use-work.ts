@@ -1,0 +1,126 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Work } from "@/lib/work";
+
+type LoadState = "loading" | "ready" | "offline" | "error";
+const snapshotKey = "ruangkerja:work-v1";
+
+function readSnapshot(): Work[] | null {
+  try {
+    const snapshot: unknown = JSON.parse(localStorage.getItem(snapshotKey) ?? "null");
+    return Array.isArray(snapshot) ? snapshot as Work[] : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSnapshot(work: Work[]) {
+  try {
+    localStorage.setItem(snapshotKey, JSON.stringify(work));
+  } catch {
+    // Storage may be unavailable. The database remains authoritative.
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(path, { ...init, cache: "no-store" });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { error?: string } | null;
+    throw new Error(body?.error ?? "Permintaan gagal. Coba lagi.");
+  }
+  return response.status === 204 ? undefined as T : response.json() as Promise<T>;
+}
+
+export function useWork() {
+  const [work, setWork] = useState<Work[] | null>(null);
+  const [state, setState] = useState<LoadState>("loading");
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  const abortList = useRef<AbortController>(null);
+  const writing = useRef(false);
+  const records = useRef<Work[] | null>(null);
+
+  const commit = useCallback((items: Work[]) => {
+    records.current = items;
+    setWork(items);
+    writeSnapshot(items);
+  }, []);
+
+  const refresh = useCallback(async () => {
+    if (writing.current) return;
+    abortList.current?.abort();
+    const controller = new AbortController();
+    abortList.current = controller;
+
+    try {
+      if (!navigator.onLine) throw new TypeError("offline");
+      const items = await request<Work[]>("/api/work", { signal: controller.signal });
+      if (!controller.signal.aborted) {
+        commit(items);
+        setState("ready");
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const stored = records.current ?? readSnapshot();
+      records.current = stored;
+      setWork(stored);
+      setState(error instanceof TypeError ? "offline" : "error");
+    }
+  }, [commit]);
+
+  useEffect(() => {
+    void refresh();
+    const visibility = () => { if (document.visibilityState === "visible") void refresh(); };
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      abortList.current?.abort();
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("offline", refresh);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 3600);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  async function mutate(method: "POST" | "PUT" | "PATCH" | "DELETE", id: string | null, body?: object) {
+    if (writing.current) return;
+    writing.current = true;
+    abortList.current?.abort();
+    setSaving(true);
+
+    try {
+      const result = await request<Work | undefined>(id ? `/api/work/${id}` : "/api/work", {
+        method,
+        ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+      });
+
+      const remaining = (records.current ?? []).filter((item) => item.id !== id && item.id !== result?.id);
+      commit(result ? [result, ...remaining] : remaining);
+      setNotice({
+        POST: "Pekerjaan ditambahkan.",
+        PUT: "Perubahan disimpan.",
+        PATCH: "Status diperbarui.",
+        DELETE: "Pekerjaan dihapus.",
+      }[method]);
+    } catch (error) {
+      if (error instanceof TypeError) {
+        setState("offline");
+        throw new Error("Server tidak terhubung. Sambungkan kembali dan coba lagi.");
+      }
+      throw error;
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+
+  return { work, state, saving, notice, mutate, refresh };
+}
+

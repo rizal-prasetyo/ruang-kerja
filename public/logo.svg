@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="ruangkerja-title ruangkerja-desc">
+  <title id="ruangkerja-title">Ruangkerja</title>
+  <desc id="ruangkerja-desc">Lembar kerja putih dengan tanda centang hijau muda.</desc>
+  <rect width="64" height="64" rx="16" fill="#5142d6"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M39 17H23a4 4 0 0 0-4 4v22a4 4 0 0 0 4 4h18a4 4 0 0 0 4-4v-4M26 25h8M26 32h4" stroke="#fff" stroke-width="3.5"/>
+    <path d="m33 36 5.5 5.5L49 29" stroke="#caffbd" stroke-width="4"/>
+  </g>
+</svg>
+

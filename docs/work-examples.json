@@ -1,0 +1,93 @@
+[
+  {
+    "title": "Siapkan agenda rapat proyek",
+    "notes": "Rangkum tiga topik untuk koordinasi tim.",
+    "status": "doing",
+    "dueDate": null
+  },
+  {
+    "title": "Susun laporan mingguan",
+    "notes": "Gabungkan hasil, kendala, dan tindak lanjut.",
+    "status": "todo",
+    "dueDate": "2027-01-08"
+  },
+  {
+    "title": "Tinjau materi presentasi",
+    "notes": "Fokus pada slide pembuka dan ringkasan.",
+    "status": "pending",
+    "dueDate": "2027-01-09"
+  },
+  {
+    "title": "Kirim rekap koordinasi",
+    "notes": "Notulen dan daftar aksi sudah dibagikan.",
+    "status": "done",
+    "dueDate": null
+  },
+  {
+    "title": "Rapikan dokumen serah terima",
+    "notes": "Kelompokkan file per tahap pekerjaan.",
+    "status": "todo",
+    "dueDate": "2027-01-11"
+  },
+  {
+    "title": "Uji alur pendaftaran",
+    "notes": "Catat hasil untuk ponsel dan desktop.",
+    "status": "doing",
+    "dueDate": "2027-01-12"
+  },
+  {
+    "title": "Konfirmasi jadwal pelatihan",
+    "notes": "Menunggu pilihan tanggal dari tim.",
+    "status": "pending",
+    "dueDate": null
+  },
+  {
+    "title": "Perbarui catatan keputusan",
+    "notes": "Gabungkan keputusan dari pertemuan terakhir.",
+    "status": "done",
+    "dueDate": "2027-01-14"
+  },
+  {
+    "title": "Tulis rangkuman wawancara",
+    "notes": "Susun temuan berdasarkan tema.",
+    "status": "doing",
+    "dueDate": "2027-01-15"
+  },
+  {
+    "title": "Susun prioritas backlog",
+    "notes": "Pisahkan pekerjaan mendesak dan berulang.",
+    "status": "todo",
+    "dueDate": null
+  },
+  {
+    "title": "Siapkan dokumen pengadaan",
+    "notes": "Cek daftar kebutuhan yang sudah disepakati.",
+    "status": "pending",
+    "dueDate": "2027-01-17"
+  },
+  {
+    "title": "Tinjau anggaran kegiatan",
+    "notes": "Cocokkan biaya dengan catatan tim.",
+    "status": "todo",
+    "dueDate": "2027-01-18"
+  },
+  {
+    "title": "Arsipkan laporan bulan lalu",
+    "notes": "Pindahkan salinan final ke folder arsip.",
+    "status": "done",
+    "dueDate": null
+  },
+  {
+    "title": "Perbarui panduan operasional",
+    "notes": "Terapkan alur yang disepakati dalam rapat.",
+    "status": "doing",
+    "dueDate": "2027-01-20"
+  },
+  {
+    "title": "Bagikan hasil revisi",
+    "notes": "Kirim tautan ke pihak yang memberi masukan.",
+    "status": "done",
+    "dueDate": "2027-01-21"
+  }
+]
+

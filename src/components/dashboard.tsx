@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import {
   ArrowDownUp, CalendarDays, CalendarRange, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CirclePause,
-  CirclePlay, CircleX, ClipboardList, Columns3, FilePen, History, LayoutGrid, List, ListTodo, MoreHorizontal, Plus,
+  CirclePlay, CircleX, ClipboardList, Columns3, FilePen, History, LayoutGrid, List, ListTodo, Lock, MoreHorizontal, Plus,
   Search, Trash2, UserRound, Users, WifiOff,
 } from "lucide-react";
 import { Badge, FilterPill } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { InstallApp } from "@/components/install-app";
+import { FeatureProgressMeter } from "@/components/feature-progress";
 import { UserAvatar, UserChipList } from "@/components/user-chips";
 import { DeleteWorkDialog, WorkEditor } from "@/components/work-dialog";
 import { WorkKanban } from "@/components/work-kanban";
@@ -36,7 +37,7 @@ import {
   resolveDateRange,
   type DatePeriodFilter,
 } from "@/lib/date-filter";
-import { localDateKey, statusLabels, statuses, type Status, type UserSummary, type Work } from "@/lib/work";
+import { localDateKey, statusLabels, statuses, workFeatureProgressOf, type Status, type UserSummary, type Work } from "@/lib/work";
 
 type Filter = "all" | Status;
 type UserFilter = "all" | "unassigned" | string;
@@ -79,7 +80,7 @@ function HeroArtwork() {
 }
 
 export function Dashboard() {
-  const { work, state, saving, notice, mutate, refresh } = useWork();
+  const { work, state, saving, notice, mutate, mutateFeature, refresh } = useWork();
   const { users, refresh: refreshUsers } = useUsers();
   const [filter, setFilter] = useState<Filter>("all");
   const [userFilter, setUserFilter] = useState<UserFilter>("all");
@@ -561,7 +562,7 @@ export function Dashboard() {
 
       {editor && (
         <WorkEditor
-          work={editor.work}
+          work={editor.work ? (list.find((item) => item.id === editor.work!.id) ?? editor.work) : undefined}
           initialStatus={editor.initialStatus}
           users={userList}
           readOnly={!ready}
@@ -573,6 +574,7 @@ export function Dashboard() {
             });
           }}
           returnFocus={returnFocus}
+          onFeatureMutate={mutateFeature}
           onSave={async (input) => {
             setActionError("");
             await mutate(editor.work ? "PUT" : "POST", editor.work?.id ?? null, input);
@@ -626,6 +628,8 @@ function WorkRow({ item, users, busy, overdue, onStatus, onToggleAssignee, onEdi
   const StatusIcon = statusIcons[item.status];
   const menuButton = useRef<HTMLButtonElement>(null);
   const done = item.status === "done";
+  const featureProgress = workFeatureProgressOf(item);
+  const statusLocked = featureProgress !== null;
   const assignees = item.assignees ?? [];
   const assigneeIds = new Set(assignees.map((user) => user.id));
 
@@ -634,10 +638,13 @@ function WorkRow({ item, users, busy, overdue, onStatus, onToggleAssignee, onEdi
       <TableCell className="completion-cell">
         <Checkbox
           className="completion-button"
-          aria-label={`Status selesai untuk ${item.title}`}
+          aria-label={statusLocked
+            ? `Status otomatis dari fitur untuk ${item.title}`
+            : `Status selesai untuk ${item.title}`}
+          title={statusLocked ? "Otomatis dari fitur — ubah melalui detail pekerjaan" : undefined}
           checked={done}
-          disabled={busy}
-          onCheckedChange={(checked) => onStatus(checked ? "done" : "todo")}
+          disabled={busy || statusLocked}
+          onCheckedChange={(checked) => { if (!statusLocked) onStatus(checked ? "done" : "todo"); }}
         />
       </TableCell>
       <TableCell className="work-name">
@@ -645,6 +652,7 @@ function WorkRow({ item, users, busy, overdue, onStatus, onToggleAssignee, onEdi
           {item.title}
         </Button>
         {item.notes && <span className="work-notes" title={item.notes}>{item.notes}</span>}
+        {featureProgress && <FeatureProgressMeter progress={featureProgress} compact />}
       </TableCell>
       <TableCell className="assignee-cell">
         <DropdownMenu modal={false}>
@@ -691,33 +699,48 @@ function WorkRow({ item, users, busy, overdue, onStatus, onToggleAssignee, onEdi
         </DropdownMenu>
       </TableCell>
       <TableCell className="status-cell">
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="unstyled"
-              size="none"
-              className={`status-trigger tone-${item.status}`}
-              disabled={busy}
-              aria-label={`Ubah status ${item.title}: ${statusLabels[item.status]}`}
-            >
-              <StatusIcon size={14} aria-hidden="true" />{statusLabels[item.status]}<ChevronDown size={13} aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuLabel className="menu-label">Ubah status</DropdownMenuLabel>
-            <DropdownMenuRadioGroup value={item.status} onValueChange={(value) => { if (statuses.some((status) => status === value)) onStatus(value as Status); }}>
-              {statuses.map((status) => {
-                const Icon = statusIcons[status];
-                return (
-                  <DropdownMenuRadioItem key={status} value={status} className={`tone-${status}`}>
-                    <Icon className="menu-status-icon" size={16} />{statusLabels[status]}
-                    <DropdownMenuItemIndicator className="menu-indicator"><Check size={15} /></DropdownMenuItemIndicator>
-                  </DropdownMenuRadioItem>
-                );
-              })}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {statusLocked ? (
+          <Button
+            variant="unstyled"
+            size="none"
+            className={`status-trigger status-trigger-locked tone-${item.status}`}
+            title="Otomatis dari fitur — klik untuk kelola fitur"
+            aria-label={`Status ${item.title}: ${statusLabels[item.status]} (otomatis dari fitur)`}
+            onClick={(event) => onEdit(event.currentTarget)}
+          >
+            <StatusIcon size={14} aria-hidden="true" />
+            <span>{statusLabels[item.status]}</span>
+            <Lock size={11} className="status-lock-icon" aria-hidden="true" />
+          </Button>
+        ) : (
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="unstyled"
+                size="none"
+                className={`status-trigger tone-${item.status}`}
+                disabled={busy}
+                aria-label={`Ubah status ${item.title}: ${statusLabels[item.status]}`}
+              >
+                <StatusIcon size={14} aria-hidden="true" />{statusLabels[item.status]}<ChevronDown size={13} aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel className="menu-label">Ubah status</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={item.status} onValueChange={(value) => { if (statuses.some((status) => status === value)) onStatus(value as Status); }}>
+                {statuses.map((status) => {
+                  const Icon = statusIcons[status];
+                  return (
+                    <DropdownMenuRadioItem key={status} value={status} className={`tone-${status}`}>
+                      <Icon className="menu-status-icon" size={16} />{statusLabels[status]}
+                      <DropdownMenuItemIndicator className="menu-indicator"><Check size={15} /></DropdownMenuItemIndicator>
+                    </DropdownMenuRadioItem>
+                  );
+                })}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </TableCell>
       <TableCell className={`due-cell${overdue ? " overdue" : ""}`}>
         {item.dueDate ? (

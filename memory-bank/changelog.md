@@ -1,5 +1,7 @@
 # Catatan perubahan
 
+Pembaruan menambah fitur dalam proyek/pekerjaan (`work_feature`, skema SQLite v3) dengan lima status yang sama, sinkronisasi progres dan status otomatis ke proyek induk (mengecualikan fitur Batal dari pembagi), penguncian status manual induk saat fitur ada, pengelolaan fitur di dialog pekerjaan, serta ringkasan progres di Daftar, Kanban, dan Timeline Card.
+
 Pembaruan menambah filter periode tanggal adaptif (`DateRangePicker` dengan preset cepat dan kalender rentang kustom), memigrasikan seluruh elemen form & kontrol UI ke komponen `src/components/ui/` berbasis Radix UI (tanpa elemen kontrol HTML native), serta menerapkan seluruh perbaikan audit UI/UX, aksesibilitas WCAG 2.2, dan motion (RFC-004).
 
 Pembaruan menambah tampilan papan Kanban lima kolom (termasuk Batal) sebagai tab ketiga di halaman `/` dengan drag-and-drop antar kolom, menu pindah status aksesibel, tombol tambah cepat per kolom, serta dukungan filter, pencarian, pengurutan, dan baca offline (RFC-003).

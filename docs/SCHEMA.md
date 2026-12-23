@@ -6,6 +6,7 @@
 
 ```mermaid
 erDiagram
+  WORK ||--o{ WORK_FEATURE : memiliki
   WORK ||--o{ WORK_ACTIVITY : mencatat
   WORK ||--o{ WORK_ASSIGNEE : ditugaskan
   USERS ||--o{ WORK_ASSIGNEE : menangani
@@ -23,6 +24,16 @@ erDiagram
     text notes
     text status
     text due_date
+    text created_at
+    text updated_at
+  }
+  WORK_FEATURE {
+    text id PK
+    text work_id FK
+    text title
+    text notes
+    text status
+    integer sort_order
     text created_at
     text updated_at
   }
@@ -57,7 +68,36 @@ type ActivityKind = "created" | "status" | "assignees";
 type User = { id: string; name: string; createdAt: string; updatedAt: string };
 type UserInput = { name: string };
 type UserSummary = User & { workCount: number; historyCount: number; canDelete: boolean };
-type WorkInput = { title: string; notes: string; status: Status; dueDate: string | null; assigneeIds?: string[] };
+type WorkFeatureInput = { title: string; notes?: string; status?: Status };
+type WorkFeaturePatch = { title?: string; notes?: string; status?: Status };
+type WorkFeature = {
+  id: string;
+  title: string;
+  notes: string;
+  status: Status;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+type FeatureProgress = {
+  total: number;
+  activeTotal: number;
+  done: number;
+  doing: number;
+  pending: number;
+  todo: number;
+  canceled: number;
+  percent: number;
+  status: Status;
+};
+type WorkInput = {
+  title: string;
+  notes: string;
+  status: Status;
+  dueDate: string | null;
+  assigneeIds?: string[];
+  features?: WorkFeatureInput[];
+};
 type WorkActivity = {
   id: number;
   kind: ActivityKind;
@@ -67,7 +107,15 @@ type WorkActivity = {
   assignees?: User[];
   at: string;
 };
-type Work = WorkInput & { id: string; createdAt: string; updatedAt: string; assignees?: User[]; activity?: WorkActivity[] };
+type Work = WorkInput & {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  assignees?: User[];
+  features?: WorkFeature[];
+  featureProgress?: FeatureProgress | null;
+  activity?: WorkActivity[];
+};
 ```
 
 ## API
@@ -79,14 +127,17 @@ type Work = WorkInput & { id: string; createdAt: string; updatedAt: string; assi
 | PUT /api/work/{id} | `WorkInput` | 200 dengan `Work` |
 | PATCH /api/work/{id} | `{ status?, assigneeIds? }` | 200 dengan `Work` |
 | DELETE /api/work/{id} | — | 204 tanpa body |
+| POST /api/work/{id}/features | `WorkFeatureInput` | 201 dengan `Work` induk terbaru |
+| PATCH /api/work/{id}/features/{featureId} | `WorkFeaturePatch` | 200 dengan `Work` induk terbaru |
+| DELETE /api/work/{id}/features/{featureId} | — | 200 dengan `Work` induk terbaru |
 | GET /api/users | — | 200 dengan daftar `UserSummary[]` |
 | POST /api/users | `UserInput` | 201 dengan `UserSummary` |
 | PUT /api/users/{id} | `UserInput` | 200 dengan `UserSummary` |
 | DELETE /api/users/{id} | — | 204 tanpa body |
 
-Error berbentuk `{ "error": "Pesan yang dapat ditindaklanjuti" }`. Input tidak valid menghasilkan 400, permintaan lintas origin dari browser menghasilkan 403, target yang hilang menghasilkan 404, duplikasi nama user atau penghapusan user yang masih terkait pekerjaan/riwayat menghasilkan 409, dan tipe konten selain JSON menghasilkan 415.
+Error berbentuk `{ "error": "Pesan yang dapat ditindaklanjuti" }`. Input tidak valid menghasilkan 400, permintaan lintas origin dari browser menghasilkan 403, target yang hilang menghasilkan 404, duplikasi nama user, penghapusan user yang masih terkait pekerjaan/riwayat, atau perubahan manual status pekerjaan yang memiliki fitur menghasilkan 409, dan tipe konten selain JSON menghasilkan 415.
 
-Respons API menyertakan larik `assignees` dan `activity` (lengkap dengan `kind` dan penanggung jawab pada aktivitas). Jika `assigneeIds` tidak dikirim pada `PUT /api/work/{id}`, penanggung jawab yang sudah ada dipertahankan. Pemindahan kartu antar kolom Kanban memakai `PATCH /api/work/{id}` dengan payload `{ status }` tanpa memerlukan kolom posisi tambahan di database; urutan kartu di dalam kolom mengikuti `createdAt` atau `dueDate`. Snapshot browser dari versi awal dapat belum memiliki kolom tersebut.
+Respons API menyertakan larik `assignees`, `features`, `featureProgress`, dan `activity`. Jika `assigneeIds` tidak dikirim pada `PUT /api/work/{id}`, penanggung jawab yang sudah ada dipertahankan. Jika pekerjaan memiliki fitur, status pekerjaan induk selalu diturunkan ulang dari fitur-fiturnya pada server. Pemindahan kartu antar kolom Kanban memakai `PATCH /api/work/{id}` dengan payload `{ status }` tanpa memerlukan kolom posisi tambahan di database; urutan kartu di dalam kolom mengikuti `createdAt` atau `dueDate`. Snapshot browser dari versi awal dapat belum memiliki kolom tersebut.
 
 ## Data contoh
 

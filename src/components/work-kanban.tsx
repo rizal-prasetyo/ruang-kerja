@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useRef, useState, type DragEvent } from "react";
 import {
   CalendarDays, Check, ChevronDown, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, GripVertical,
-  MoreHorizontal, Plus, Trash2, UserRound, Users,
+  Lock, MoreHorizontal, Plus, Trash2, UserRound, Users,
 } from "lucide-react";
+import { FeatureProgressMeter } from "@/components/feature-progress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,7 +14,7 @@ import {
   DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { UserAvatar, UserChipList } from "@/components/user-chips";
-import { localDateKey, statusLabels, statuses, type Status, type UserSummary, type Work } from "@/lib/work";
+import { localDateKey, statusLabels, statuses, workFeatureProgressOf, type Status, type UserSummary, type Work } from "@/lib/work";
 
 const statusIcons = { todo: Circle, doing: CirclePlay, pending: CirclePause, done: CircleCheck, canceled: CircleX };
 const MOBILE_COLUMN_PREVIEW = 5;
@@ -66,7 +67,7 @@ export function WorkKanban({
   for (const item of work) grouped[item.status].push(item);
 
   function handleDragStart(event: DragEvent<HTMLElement>, item: Work) {
-    if (busy) {
+    if (busy || workFeatureProgressOf(item) !== null) {
       event.preventDefault();
       return;
     }
@@ -105,7 +106,7 @@ export function WorkKanban({
     setDragOverStatus(null);
     if (!id) return;
     const item = work.find((entry) => entry.id === id);
-    if (item && item.status !== status) {
+    if (item && workFeatureProgressOf(item) === null && item.status !== status) {
       onStatus(item, status);
     }
   }
@@ -258,18 +259,25 @@ function KanbanCard({
   const menuButton = useRef<HTMLButtonElement>(null);
   const assignees = item.assignees ?? [];
   const assigneeIds = new Set(assignees.map((user) => user.id));
+  const featureProgress = workFeatureProgressOf(item);
+  const statusLocked = featureProgress !== null;
 
   return (
     <article
       className={`kanban-card${dragging ? " is-dragging" : ""}${busy ? " is-readonly" : ""}`}
-      draggable={!busy}
+      draggable={!busy && !statusLocked}
       onDragStart={onDragStart}
       onDragEnd={onDragEnd}
     >
       <div className="kanban-card-head">
-        {!busy && (
+        {!busy && !statusLocked && (
           <span className="kanban-drag-handle" aria-hidden="true">
             <GripVertical size={14} />
+          </span>
+        )}
+        {statusLocked && (
+          <span className="kanban-lock-indicator" title="Status otomatis dari fitur" aria-hidden="true">
+            <Lock size={12} />
           </span>
         )}
         <Button
@@ -297,11 +305,13 @@ function KanbanCard({
               <FilePen size={15} />{busy ? "Lihat detail" : "Edit pekerjaan"}
             </DropdownMenuItem>
             <DropdownMenuSeparator className="menu-separator" />
-            <DropdownMenuLabel className="menu-label">Pindah ke status</DropdownMenuLabel>
+            <DropdownMenuLabel className="menu-label">
+              {statusLocked ? "Status (otomatis dari fitur)" : "Pindah ke status"}
+            </DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={item.status}
               onValueChange={(value) => {
-                if (!busy && statuses.some((status) => status === value)) onStatus(value as Status);
+                if (!busy && !statusLocked && statuses.some((status) => status === value)) onStatus(value as Status);
               }}
             >
               {statuses.map((status) => {
@@ -310,7 +320,7 @@ function KanbanCard({
                   <DropdownMenuRadioItem
                     key={status}
                     value={status}
-                    disabled={busy}
+                    disabled={busy || statusLocked}
                     className={`tone-${status}`}
                   >
                     <Icon className="menu-status-icon" size={15} />
@@ -335,6 +345,8 @@ function KanbanCard({
       </div>
 
       {item.notes && <p className="kanban-card-notes">{item.notes}</p>}
+
+      {featureProgress && <FeatureProgressMeter progress={featureProgress} compact />}
 
       <div className="kanban-card-footer">
         <DropdownMenu modal={false}>

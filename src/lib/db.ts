@@ -2,6 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import {
+  deriveWorkProgress,
   normalizeAssigneeIds,
   sameIdSet,
   statuses,
@@ -13,6 +14,9 @@ import {
   type UserSummary,
   type Work,
   type WorkActivity,
+  type WorkFeature,
+  type WorkFeatureInput,
+  type WorkFeaturePatch,
   type WorkInput,
   type WorkPatch,
 } from "@/lib/work";
@@ -47,6 +51,17 @@ type ActivityRow = {
   previousStatus: Status | null;
   status: Status | null;
   occurredAt: string;
+};
+
+type FeatureRow = {
+  id: string;
+  workId: string;
+  title: string;
+  notes: string;
+  status: Status;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
 };
 
 function transaction<T>(db: DatabaseSync, run: () => T): T {
@@ -181,16 +196,39 @@ function migrateToV2(db: DatabaseSync) {
   `);
 }
 
+function migrateToV3(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE work_feature (
+      id TEXT PRIMARY KEY NOT NULL,
+      work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+      title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND ${workLimits.featureTitle}),
+      notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= ${workLimits.featureNotes}),
+      status TEXT NOT NULL CHECK (status IN (${allowedStatuses})),
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    ) STRICT;
+
+    CREATE INDEX work_feature_by_work ON work_feature(work_id, sort_order, created_at, id);
+
+    PRAGMA user_version = 3;
+  `);
+}
+
 function migrate(db: DatabaseSync) {
   transaction(db, () => {
     let version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
-    if (version === 2) return;
+    if (version === 3) return;
     if (version === 0) {
       migrateToV1(db);
       version = 1;
     }
     if (version === 1) {
       migrateToV2(db);
+      version = 2;
+    }
+    if (version === 2) {
+      migrateToV3(db);
       return;
     }
     throw new Error("Unsupported Ruangkerja database version");
@@ -325,11 +363,38 @@ function hydrateWorkRows(db: DatabaseSync, rows: WorkRow[], singleWorkId?: strin
     else activitiesByWork.set(row.workId, [entry]);
   }
 
-  return rows.map((row) => ({
-    ...row,
-    assignees: assigneesByWork.get(row.id) ?? [],
-    activity: activitiesByWork.get(row.id) ?? [],
-  }));
+  const featureRows = (singleWorkId
+    ? db.prepare(`
+        SELECT id, work_id AS workId, title, notes, status, sort_order AS sortOrder,
+          created_at AS createdAt, updated_at AS updatedAt
+        FROM work_feature
+        WHERE work_id = ?
+        ORDER BY sort_order, created_at, id
+      `).all(singleWorkId)
+    : db.prepare(`
+        SELECT id, work_id AS workId, title, notes, status, sort_order AS sortOrder,
+          created_at AS createdAt, updated_at AS updatedAt
+        FROM work_feature
+        ORDER BY sort_order, created_at, id
+      `).all()) as FeatureRow[];
+
+  const featuresByWork = new Map<string, WorkFeature[]>();
+  for (const { workId, ...feature } of featureRows) {
+    const list = featuresByWork.get(workId);
+    if (list) list.push(feature);
+    else featuresByWork.set(workId, [feature]);
+  }
+
+  return rows.map((row) => {
+    const features = featuresByWork.get(row.id) ?? [];
+    return {
+      ...row,
+      assignees: assigneesByWork.get(row.id) ?? [],
+      features,
+      featureProgress: deriveWorkProgress(features),
+      activity: activitiesByWork.get(row.id) ?? [],
+    };
+  });
 }
 
 function getWorkById(db: DatabaseSync, id: string): Work | undefined {
@@ -349,17 +414,49 @@ export function listWork(): Work[] {
   return hydrateWorkRows(db, rows);
 }
 
+function syncWorkStatusFromFeatures(db: DatabaseSync, workId: string, now: string) {
+  const rows = db.prepare("SELECT status FROM work_feature WHERE work_id = ?").all(workId) as Array<{ status: Status }>;
+  const progress = deriveWorkProgress(rows);
+  if (!progress) return;
+  db.prepare("UPDATE work SET status = ?, updated_at = ? WHERE id = ?").run(progress.status, now, workId);
+}
+
+function insertFeatures(db: DatabaseSync, workId: string, items: WorkFeatureInput[], now: string, startOrder = 0) {
+  const insert = db.prepare(`
+    INSERT INTO work_feature (id, work_id, title, notes, status, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  items.forEach((item, index) => {
+    insert.run(
+      crypto.randomUUID(),
+      workId,
+      item.title,
+      item.notes ?? "",
+      item.status ?? "todo",
+      startOrder + index,
+      now,
+      now,
+    );
+  });
+}
+
 export function addWork(input: WorkInput): Work {
   const db = database();
   const id = crypto.randomUUID();
   const assigneeIds = normalizeAssigneeIds(input.assigneeIds ?? []);
+  const features = input.features ?? [];
+  const initialStatus = deriveWorkProgress(features.map((f) => ({ status: f.status ?? "todo" })))?.status ?? input.status;
 
   return transaction(db, () => {
     assertUsersExist(db, assigneeIds);
     const now = new Date().toISOString();
     db.prepare(`
       INSERT INTO work (${workColumns}) VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, input.title, input.notes, input.status, input.dueDate, now, now);
+    `).run(id, input.title, input.notes, initialStatus, input.dueDate, now, now);
+
+    if (features.length > 0) {
+      insertFeatures(db, id, features, now, 0);
+    }
 
     if (assigneeIds.length > 0) {
       setWorkAssignees(db, id, assigneeIds);
@@ -390,13 +487,21 @@ function applyAssigneeChange(db: DatabaseSync, id: string, nextRaw: string[], no
 export function editWork(id: string, input: WorkInput): Work | undefined {
   const db = database();
   return transaction(db, () => {
-    const existing = db.prepare("SELECT id FROM work WHERE id = ?").get(id);
+    const existing = db.prepare("SELECT id, status FROM work WHERE id = ?").get(id) as { id: string; status: Status } | undefined;
     if (!existing) return undefined;
 
     const now = new Date().toISOString();
+    if (input.features !== undefined) {
+      db.prepare("DELETE FROM work_feature WHERE work_id = ?").run(id);
+      if (input.features.length > 0) insertFeatures(db, id, input.features, now, 0);
+    }
+
+    const currentFeatures = db.prepare("SELECT status FROM work_feature WHERE work_id = ?").all(id) as Array<{ status: Status }>;
+    const effectiveStatus = deriveWorkProgress(currentFeatures)?.status ?? input.status;
+
     db.prepare(`
       UPDATE work SET title = ?, notes = ?, status = ?, due_date = ?, updated_at = ? WHERE id = ?
-    `).run(input.title, input.notes, input.status, input.dueDate, now, id);
+    `).run(input.title, input.notes, effectiveStatus, input.dueDate, now, id);
 
     if (input.assigneeIds !== undefined) {
       applyAssigneeChange(db, id, input.assigneeIds, now);
@@ -409,11 +514,20 @@ export function editWork(id: string, input: WorkInput): Work | undefined {
 export function patchWork(id: string, patch: WorkPatch): Work | undefined {
   const db = database();
   return transaction(db, () => {
-    const existing = db.prepare("SELECT id FROM work WHERE id = ?").get(id);
+    const existing = db.prepare("SELECT id, status FROM work WHERE id = ?").get(id) as { id: string; status: Status } | undefined;
     if (!existing) return undefined;
 
     const now = new Date().toISOString();
     if (patch.status !== undefined) {
+      const featureCount = Number(
+        (db.prepare("SELECT COUNT(*) AS count FROM work_feature WHERE work_id = ?").get(id) as { count: number }).count,
+      );
+      if (featureCount > 0 && patch.status !== existing.status) {
+        throw new RequestError(
+          "Status pekerjaan ini disinkronkan otomatis dari daftar fiturnya. Ubah status melalui fitur terkait.",
+          409,
+        );
+      }
       db.prepare("UPDATE work SET status = ?, updated_at = ? WHERE id = ?").run(patch.status, now, id);
     }
     if (patch.assigneeIds !== undefined) {
@@ -421,6 +535,62 @@ export function patchWork(id: string, patch: WorkPatch): Work | undefined {
     }
 
     return getWorkById(db, id);
+  });
+}
+
+export function addFeature(workId: string, input: WorkFeatureInput): Work | undefined {
+  const db = database();
+  return transaction(db, () => {
+    const existing = db.prepare("SELECT id FROM work WHERE id = ?").get(workId);
+    if (!existing) return undefined;
+
+    const row = db.prepare("SELECT COALESCE(MAX(sort_order), -1) AS maxOrder FROM work_feature WHERE work_id = ?")
+      .get(workId) as { maxOrder: number };
+    const now = new Date().toISOString();
+    insertFeatures(db, workId, [input], now, Number(row.maxOrder) + 1);
+    syncWorkStatusFromFeatures(db, workId, now);
+    return getWorkById(db, workId);
+  });
+}
+
+export function patchFeature(workId: string, featureId: string, patch: WorkFeaturePatch): Work | undefined {
+  const db = database();
+  return transaction(db, () => {
+    const existing = db.prepare(`
+      SELECT id, title, notes, status FROM work_feature WHERE id = ? AND work_id = ?
+    `).get(featureId, workId) as { id: string; title: string; notes: string; status: Status } | undefined;
+    if (!existing) return undefined;
+
+    const now = new Date().toISOString();
+    db.prepare(`
+      UPDATE work_feature SET title = ?, notes = ?, status = ?, updated_at = ? WHERE id = ? AND work_id = ?
+    `).run(
+      patch.title ?? existing.title,
+      patch.notes ?? existing.notes,
+      patch.status ?? existing.status,
+      now,
+      featureId,
+      workId,
+    );
+    syncWorkStatusFromFeatures(db, workId, now);
+    return getWorkById(db, workId);
+  });
+}
+
+export function deleteFeature(workId: string, featureId: string): Work | undefined {
+  const db = database();
+  return transaction(db, () => {
+    const removed = db.prepare("DELETE FROM work_feature WHERE id = ? AND work_id = ?").run(featureId, workId).changes === 1;
+    if (!removed) return undefined;
+
+    const now = new Date().toISOString();
+    const remaining = db.prepare("SELECT status FROM work_feature WHERE work_id = ?").all(workId) as Array<{ status: Status }>;
+    if (remaining.length > 0) {
+      syncWorkStatusFromFeatures(db, workId, now);
+    } else {
+      db.prepare("UPDATE work SET updated_at = ? WHERE id = ?").run(now, workId);
+    }
+    return getWorkById(db, workId);
   });
 }
 

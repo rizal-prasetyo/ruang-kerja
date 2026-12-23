@@ -28,12 +28,47 @@ export type UserSummary = User & {
   canDelete: boolean;
 };
 
+export type WorkFeatureInput = {
+  title: string;
+  notes?: string;
+  status?: Status;
+};
+
+export type WorkFeaturePatch = {
+  title?: string;
+  notes?: string;
+  status?: Status;
+};
+
+export type WorkFeature = {
+  id: string;
+  title: string;
+  notes: string;
+  status: Status;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type FeatureProgress = {
+  total: number;
+  activeTotal: number;
+  done: number;
+  doing: number;
+  pending: number;
+  todo: number;
+  canceled: number;
+  percent: number;
+  status: Status;
+};
+
 export type WorkInput = {
   title: string;
   notes: string;
   status: Status;
   dueDate: string | null;
   assigneeIds?: string[];
+  features?: WorkFeatureInput[];
 };
 
 export type WorkPatch = {
@@ -46,6 +81,8 @@ export type Work = WorkInput & {
   createdAt: string;
   updatedAt: string;
   assignees?: User[];
+  features?: WorkFeature[];
+  featureProgress?: FeatureProgress | null;
   activity?: WorkActivity[];
 };
 
@@ -63,7 +100,31 @@ export function isStatus(value: unknown): value is Status {
   return statuses.some((status) => status === value);
 }
 
-export const workLimits = { title: 140, notes: 2000, userName: 80 };
+export const workLimits = { title: 140, notes: 2000, userName: 80, featureTitle: 140, featureNotes: 1000 };
+
+export function deriveWorkProgress(features: ReadonlyArray<{ status: Status }>): FeatureProgress | null {
+  if (!features.length) return null;
+  const counts = { todo: 0, doing: 0, pending: 0, done: 0, canceled: 0 };
+  for (const feature of features) counts[feature.status] += 1;
+
+  const total = features.length;
+  const activeTotal = total - counts.canceled;
+  const percent = activeTotal > 0 ? Math.round((counts.done / activeTotal) * 100) : 0;
+
+  let status: Status;
+  if (activeTotal === 0) status = "canceled";
+  else if (counts.done === activeTotal) status = "done";
+  else if (counts.doing > 0 || counts.done > 0) status = "doing";
+  else if (counts.pending > 0) status = "pending";
+  else status = "todo";
+
+  return { total, activeTotal, ...counts, percent, status };
+}
+
+export function workFeatureProgressOf(work: Pick<Work, "features" | "featureProgress">): FeatureProgress | null {
+  if (work.features && work.features.length > 0) return deriveWorkProgress(work.features);
+  return work.featureProgress ?? null;
+}
 
 export function normalizeAssigneeIds(ids: string[]): string[] {
   return Array.from(new Set(ids.map((id) => id.trim()).filter(Boolean)));

@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { ArrowRight, CalendarDays, Plus, RotateCw, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FeatureProgressMeter } from "@/components/feature-progress";
 import { UserChipList } from "@/components/user-chips";
 import { dateKeyInRange, type ResolvedDateRange } from "@/lib/date-filter";
-import { activityKindOf, localDateKey, statusLabels, type Work, type WorkActivity } from "@/lib/work";
+import { activityKindOf, localDateKey, statusLabels, workFeatureProgressOf, type Work, type WorkActivity } from "@/lib/work";
 
 export type TimelineMode = "compact" | "card";
 const TIMELINE_PAGE_SIZE = 30;
@@ -158,6 +159,11 @@ export function WorkTimeline({ work, mode, today, dateRange, onOpen }: {
                       </div>
 
                       {work.notes && <p className="timeline-card-notes">{work.notes}</p>}
+
+                      {(() => {
+                        const featureProgress = workFeatureProgressOf(work);
+                        return featureProgress ? <FeatureProgressMeter progress={featureProgress} compact /> : null;
+                      })()}
 
                       <div className="timeline-card-footer">
                         <div className="timeline-card-users">

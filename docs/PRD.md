@@ -59,6 +59,7 @@ Ringkasan operasional berupa jumlah per status dan rasio selesai. Impor dan eksp
 4. Mode Card pada Timeline, Master User (`/users`), penugasan multi-user, filter user, dan riwayat penanggung jawab.
 5. Tampilan papan Kanban lima kolom (termasuk Batal) dengan drag-and-drop, pemindahan status aksesibel, dan pengurutan per kolom.
 6. Filter periode tanggal adaptif (preset cepat + kalender rentang kustom) serta standardisasi seluruh elemen UI berbasis komponen (`src/components/ui/`).
+7. Fitur dalam proyek/pekerjaan dengan 5 status yang sama serta sinkronisasi progres dan status otomatis ke pekerjaan induk.
 
 ## 9. Timeline aktivitas pekerjaan
 
@@ -122,4 +123,18 @@ Sebagai pengguna, saya dapat menyaring pekerjaan maupun aktivitas berdasarkan pe
 - Pada tampilan **Daftar** dan **Kanban**, pengguna dapat memilih dasar tanggal (`Tanggal dibuat` atau `Tenggat`) di dalam popover filter; pada tampilan **Timeline**, filter otomatis menyaring aktivitas berdasarkan **Tanggal aktivitas**.
 - Filter periode tanggal dapat dikombinasikan dengan pencarian, filter status, dan filter user, menampilkan pil filter aktif yang dapat dihapus satu klik, serta tetap berjalan di mode baca offline.
 - Seluruh elemen form dan kontrol UI pada fitur utama berbasis komponen `src/components/ui/` (Radix `Select` untuk status, `DatePicker` kalender untuk tenggat, Radix `Checkbox`, `ToggleGroup`, `Progress`, `Table`, `Textarea`, `Button`, `Badge`, dan komponen feedback) tanpa elemen kontrol HTML native.
+
+## 14. Fitur proyek dan sinkronisasi progres otomatis
+
+Sebagai pengguna, saya dapat memecah satu pekerjaan/proyek menjadi beberapa fitur dengan lima status yang sama agar progres dan status proyek induk tersinkron otomatis.
+
+### Kriteria penerimaan
+
+- Setiap pekerjaan dapat memiliki nol, satu, atau banyak fitur (judul wajib 1–140 karakter, catatan opsional maksimal 1.000 karakter, dan status dari lima status yang sama termasuk Batal).
+- Fitur dapat ditambahkan saat membuat pekerjaan baru maupun dikelola (tambah, edit, ubah status, hapus) langsung di dalam dialog pekerjaan.
+- Fitur berstatus **Batal** dikecualikan dari pembagi persentase progres (`selesai / fitur aktif`). Jika seluruh fitur Batal, progres `0%`.
+- Status pekerjaan induk diturunkan otomatis dari kombinasi fitur: semua Batal → `Batal`, semua fitur aktif Selesai → `Selesai`, ada fitur Dikerjakan atau sebagian Selesai → `Dikerjakan`, tidak ada Dikerjakan/Selesai namun ada Pending → `Pending`, selain itu → `Belum dikerjakan`.
+- Perubahan status induk hasil sinkronisasi otomatis tercatat pada Timeline.
+- Selama pekerjaan memiliki minimal satu fitur, status induk dikunci di Daftar, Kanban (drag maupun menu), dan dialog edit dengan keterangan *Otomatis dari fitur*, serta `PATCH /api/work/{id}` yang mencoba mengganti status secara manual ditolak dengan HTTP `409`. Setelah fitur terakhir dihapus, status induk kembali dapat diubah manual.
+- Ringkasan progres fitur (jumlah selesai/aktif, persentase, dan bilah progres) tampil konsisten pada Daftar, Kanban, dan Timeline Card, serta tetap dapat dibaca offline dari snapshot terakhir.
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { withBasePath } from "@/lib/base-path";
-import type { Work } from "@/lib/work";
+import type { Work, WorkFeatureInput, WorkFeaturePatch } from "@/lib/work";
 
 type LoadState = "loading" | "ready" | "offline" | "error";
 const snapshotKey = "ruangkerja:work-v1";
@@ -127,6 +127,45 @@ export function useWork() {
     }
   }
 
-  return { work, state, saving, notice, mutate, refresh };
+  async function mutateFeature(
+    method: "POST" | "PATCH" | "DELETE",
+    workId: string,
+    featureId: string | null,
+    body?: WorkFeatureInput | WorkFeaturePatch,
+  ): Promise<Work | undefined> {
+    if (writing.current) return undefined;
+    writing.current = true;
+    abortList.current?.abort();
+    setSaving(true);
+
+    try {
+      const path = featureId ? `/api/work/${workId}/features/${featureId}` : `/api/work/${workId}/features`;
+      const result = await request<Work>(withBasePath(path), {
+        method,
+        ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
+      });
+
+      const current = records.current ?? [];
+      const exists = current.some((item) => item.id === result.id);
+      commit(exists ? current.map((item) => (item.id === result.id ? result : item)) : [result, ...current]);
+      setNotice({
+        POST: "Fitur ditambahkan.",
+        PATCH: "Fitur diperbarui.",
+        DELETE: "Fitur dihapus.",
+      }[method]);
+      return result;
+    } catch (error) {
+      if (error instanceof TypeError) {
+        setState("offline");
+        throw new Error("Server tidak terhubung. Sambungkan kembali dan coba lagi.");
+      }
+      throw error;
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+
+  return { work, state, saving, notice, mutate, mutateFeature, refresh };
 }
 

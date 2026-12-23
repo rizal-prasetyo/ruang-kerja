@@ -1,4 +1,4 @@
-import { isStatus, normalizeAssigneeIds, workLimits, type UserInput, type WorkInput, type WorkPatch } from "@/lib/work";
+import { isStatus, normalizeAssigneeIds, workLimits, type UserInput, type WorkFeatureInput, type WorkFeaturePatch, type WorkInput, type WorkPatch } from "@/lib/work";
 
 export class RequestError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -22,6 +22,10 @@ export async function endpoint(action: () => Response | Promise<Response>) {
 
 export function missingWork() {
   return json({ error: "Pekerjaan ini sudah tidak tersedia." }, 404);
+}
+
+export function missingFeature() {
+  return json({ error: "Fitur ini sudah tidak tersedia." }, 404);
 }
 
 export function missingUser() {
@@ -81,7 +85,59 @@ export function parseWork(value: Record<string, unknown>): WorkInput {
   if ("assigneeIds" in value && value.assigneeIds !== undefined) {
     result.assigneeIds = parseAssigneeIds(value.assigneeIds);
   }
+  if ("features" in value && value.features !== undefined) {
+    if (!Array.isArray(value.features)) {
+      throw new RequestError("Daftar fitur tidak valid.");
+    }
+    result.features = value.features.map((item) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        throw new RequestError("Format fitur tidak valid.");
+      }
+      return parseFeature(item as Record<string, unknown>);
+    });
+  }
   return result;
+}
+
+export function parseFeature(value: Record<string, unknown>): WorkFeatureInput {
+  if (typeof value.title !== "string" || !value.title.trim() || value.title.trim().length > workLimits.featureTitle) {
+    throw new RequestError(`Judul fitur wajib diisi, maksimal ${workLimits.featureTitle} karakter.`);
+  }
+  const notes = value.notes ?? "";
+  if (typeof notes !== "string" || notes.trim().length > workLimits.featureNotes) {
+    throw new RequestError(`Catatan fitur maksimal ${workLimits.featureNotes} karakter.`);
+  }
+  const status = value.status ?? "todo";
+  if (!isStatus(status)) {
+    throw new RequestError("Pilih status fitur yang tersedia.");
+  }
+  return { title: value.title.trim(), notes: notes.trim(), status };
+}
+
+export function parseFeaturePatch(value: Record<string, unknown>): WorkFeaturePatch {
+  const patch: WorkFeaturePatch = {};
+  if ("title" in value && value.title !== undefined) {
+    if (typeof value.title !== "string" || !value.title.trim() || value.title.trim().length > workLimits.featureTitle) {
+      throw new RequestError(`Judul fitur wajib diisi, maksimal ${workLimits.featureTitle} karakter.`);
+    }
+    patch.title = value.title.trim();
+  }
+  if ("notes" in value && value.notes !== undefined) {
+    if (typeof value.notes !== "string" || value.notes.trim().length > workLimits.featureNotes) {
+      throw new RequestError(`Catatan fitur maksimal ${workLimits.featureNotes} karakter.`);
+    }
+    patch.notes = value.notes.trim();
+  }
+  if ("status" in value && value.status !== undefined) {
+    if (!isStatus(value.status)) {
+      throw new RequestError("Pilih status fitur yang tersedia.");
+    }
+    patch.status = value.status;
+  }
+  if (patch.title === undefined && patch.notes === undefined && patch.status === undefined) {
+    throw new RequestError("Tidak ada perubahan fitur yang dikirim.");
+  }
+  return patch;
 }
 
 export function parseWorkPatch(value: Record<string, unknown>): WorkPatch {

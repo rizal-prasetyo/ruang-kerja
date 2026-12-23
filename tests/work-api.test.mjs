@@ -65,6 +65,70 @@ function createV1Database(path) {
   }
 }
 
+function createV2Database(path) {
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`
+      CREATE TABLE work (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 140),
+        notes TEXT NOT NULL CHECK (length(notes) <= 2000),
+        status TEXT NOT NULL CHECK (status IN ('todo', 'doing', 'pending', 'done', 'canceled')),
+        due_date TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE UNIQUE INDEX users_name_unique ON users(lower(name));
+      CREATE TABLE work_assignee (
+        work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        PRIMARY KEY (work_id, user_id)
+      ) STRICT;
+      CREATE TABLE work_activity (
+        id INTEGER PRIMARY KEY,
+        work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('created', 'status', 'assignees')),
+        previous_status TEXT CHECK (previous_status IN ('todo', 'doing', 'pending', 'done', 'canceled')),
+        status TEXT CHECK (status IN ('todo', 'doing', 'pending', 'done', 'canceled')),
+        occurred_at TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE work_activity_user (
+        activity_id INTEGER NOT NULL REFERENCES work_activity(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        direction TEXT NOT NULL CHECK (direction IN ('previous', 'next')),
+        PRIMARY KEY (activity_id, direction, user_id)
+      ) STRICT;
+      CREATE TRIGGER work_created AFTER INSERT ON work
+      BEGIN
+        INSERT INTO work_activity (work_id, kind, status, occurred_at)
+        VALUES (NEW.id, 'created', NEW.status, NEW.created_at);
+      END;
+      CREATE TRIGGER work_status_changed AFTER UPDATE OF status ON work
+      WHEN OLD.status <> NEW.status
+      BEGIN
+        INSERT INTO work_activity (work_id, kind, previous_status, status, occurred_at)
+        VALUES (NEW.id, 'status', OLD.status, NEW.status, NEW.updated_at);
+      END;
+      INSERT INTO users VALUES ('u1', 'Rizal', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+      INSERT INTO work VALUES (
+        'v2-proj', 'Aplikasi Inventaris', 'Proyek v2', 'todo', '2026-05-01',
+        '2026-01-02T00:00:00.000Z', '2026-01-02T00:00:00.000Z'
+      );
+      INSERT INTO work_assignee VALUES ('v2-proj', 'u1');
+      INSERT INTO work_activity_user VALUES (1, 'u1', 'next');
+      PRAGMA user_version = 2;
+    `);
+  } finally {
+    db.close();
+  }
+}
+
 async function startServer(path, t) {
   const listener = createServer().listen(0, "127.0.0.1");
   await once(listener, "listening");
@@ -112,7 +176,7 @@ test("migrates v0 database, manages master users, multi-assignees, and activity 
   createLegacyDatabase(path);
 
   try {
-    await t.test("v0 -> v2 migration, users CRUD, assignees history, delete guard", async (t) => {
+    await t.test("v0 -> v3 migration, users CRUD, assignees history, delete guard", async (t) => {
       const base = await startServer(path, t);
       const workUrl = `${base}/api/work`;
       const usersUrl = `${base}/api/users`;
@@ -127,6 +191,8 @@ test("migrates v0 database, manages master users, multi-assignees, and activity 
         createdAt: "2024-02-24T10:00:00.000Z",
         updatedAt: "2024-02-25T11:00:00.000Z",
         assignees: [],
+        features: [],
+        featureProgress: null,
         activity: [],
       });
 
@@ -224,9 +290,10 @@ test("migrates v0 database, manages master users, multi-assignees, and activity 
 
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 2);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 3);
       assert.equal(db.prepare("SELECT count(*) AS total FROM users").get().total, 0);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_activity").get().total, 0);
+      assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature").get().total, 0);
     } finally {
       db.close();
     }
@@ -236,18 +303,20 @@ test("migrates v0 database, manages master users, multi-assignees, and activity 
   }
 });
 
-test("migrates v1 database to v2 preserving existing work and activity kinds", async (t) => {
+test("migrates v1 database to v3 preserving existing work and activity kinds", async (t) => {
   const dir = mkdtempSync(join(tmpdir(), "ruangkerja-v1-test-"));
   const path = join(dir, "work.sqlite");
   createV1Database(path);
 
   try {
-    await t.test("v1 -> v2 migration preserves work and activity kinds", async (t) => {
+    await t.test("v1 -> v3 migration preserves work and activity kinds", async (t) => {
       const base = await startServer(path, t);
       const items = await (await fetch(`${base}/api/work`)).json();
       assert.equal(items.length, 1);
       assert.equal(items[0].id, "v1-item");
       assert.deepEqual(items[0].assignees, []);
+      assert.deepEqual(items[0].features, []);
+      assert.equal(items[0].featureProgress, null);
       assert.deepEqual(
         items[0].activity.map(({ id, kind, previousStatus, status }) => [id, kind, previousStatus, status]),
         [
@@ -256,6 +325,118 @@ test("migrates v1 database to v2 preserving existing work and activity kinds", a
         ],
       );
     });
+  } finally {
+    for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });
+    rmdirSync(dir);
+  }
+});
+
+test("migrates v2 database to v3 and auto-syncs project progress and status from features", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ruangkerja-v2-test-"));
+  const path = join(dir, "work.sqlite");
+  createV2Database(path);
+
+  try {
+    await t.test("feature CRUD, sync derivation, canceled exclusion, 409 lock, unlock, and cascade delete", async (t) => {
+      const base = await startServer(path, t);
+      const workUrl = `${base}/api/work`;
+
+      // v2 data preserved
+      const [proj] = await (await fetch(workUrl)).json();
+      assert.equal(proj.id, "v2-proj");
+      assert.deepEqual(proj.assignees.map((u) => u.name), ["Rizal"]);
+      assert.deepEqual(proj.features, []);
+      assert.equal(proj.featureProgress, null);
+
+      const projUrl = `${workUrl}/${proj.id}`;
+      const featUrl = `${projUrl}/features`;
+
+      // Create work directly with features -> parent status auto-derived
+      const seeded = await write(workUrl, "POST", {
+        title: "Portal Internal",
+        status: "todo",
+        features: [
+          { title: "Autentikasi", status: "done" },
+          { title: "Dashboard", status: "todo" },
+        ],
+      }, 201);
+      assert.equal(seeded.status, "doing");
+      assert.equal(seeded.featureProgress.percent, 50);
+      assert.equal(seeded.featureProgress.activeTotal, 2);
+      assert.equal((await fetch(`${workUrl}/${seeded.id}`, { method: "DELETE" })).status, 204);
+
+      // Add features to existing project
+      await write(featUrl, "POST", { title: "   " }, 400);
+      let state = await write(featUrl, "POST", { title: "Master Barang", notes: "CRUD barang", status: "todo" }, 201);
+      const f1 = state.features[0].id;
+      assert.equal(state.status, "todo");
+      assert.equal(state.featureProgress.percent, 0);
+
+      // Manual parent status change is locked with 409 while features exist
+      await write(projUrl, "PATCH", { status: "done" }, 409);
+      // Same status or assignee-only patch still allowed
+      await write(projUrl, "PATCH", { status: "todo" }, 200);
+      await write(projUrl, "PATCH", { assigneeIds: [] }, 200);
+
+      state = await write(featUrl, "POST", { title: "Stok Masuk", status: "pending" }, 201);
+      const f2 = state.features[1].id;
+      assert.equal(state.status, "pending");
+
+      state = await write(featUrl, "POST", { title: "Laporan Lama", status: "canceled" }, 201);
+      const f3 = state.features[2].id;
+      assert.equal(state.featureProgress.canceled, 1);
+      assert.equal(state.featureProgress.activeTotal, 2);
+
+      // Update f1 to done -> partial done with remaining pending -> doing (50%, canceled excluded)
+      state = await write(`${featUrl}/${f1}`, "PATCH", { status: "done", title: "Master Barang v2" });
+      assert.equal(state.features[0].title, "Master Barang v2");
+      assert.equal(state.status, "doing");
+      assert.equal(state.featureProgress.percent, 50);
+
+      // Update f2 to done -> all active done (100%, 1 canceled excluded) -> done
+      state = await write(`${featUrl}/${f2}`, "PATCH", { status: "done" });
+      assert.equal(state.status, "done");
+      assert.equal(state.featureProgress.percent, 100);
+      assert.equal(state.featureProgress.activeTotal, 2);
+
+      // Update f1 and f2 to canceled -> all canceled -> canceled (0%)
+      await write(`${featUrl}/${f1}`, "PATCH", { status: "canceled" });
+      state = await write(`${featUrl}/${f2}`, "PATCH", { status: "canceled" });
+      assert.equal(state.status, "canceled");
+      assert.equal(state.featureProgress.percent, 0);
+      assert.equal(state.featureProgress.activeTotal, 0);
+
+      // Timeline recorded every derived parent status transition automatically
+      const statusTransitions = state.activity
+        .filter((e) => e.kind === "status")
+        .map((e) => [e.previousStatus, e.status]);
+      assert.deepEqual(statusTransitions, [
+        ["todo", "pending"],
+        ["pending", "doing"],
+        ["doing", "done"],
+        ["done", "canceled"],
+      ]);
+
+      // Delete all features -> manual status change is unlocked again
+      await fetch(`${featUrl}/${f1}`, { method: "DELETE" });
+      await fetch(`${featUrl}/${f2}`, { method: "DELETE" });
+      const unlockedRes = await fetch(`${featUrl}/${f3}`, { method: "DELETE" });
+      assert.equal(unlockedRes.status, 200);
+      const unlocked = await unlockedRes.json();
+      assert.equal(unlocked.features.length, 0);
+      assert.equal(unlocked.featureProgress, null);
+
+      const manuallyMoved = await write(projUrl, "PATCH", { status: "doing" });
+      assert.equal(manuallyMoved.status, "doing");
+    });
+
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 3);
+      assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature").get().total, 0);
+    } finally {
+      db.close();
+    }
   } finally {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });
     rmdirSync(dir);

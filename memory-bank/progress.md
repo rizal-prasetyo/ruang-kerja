@@ -69,3 +69,15 @@ Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (4
 - [x] Seluruh elemen form dan kontrol UI pada fitur utama berbasis komponen `src/components/ui/` (Radix `Select` untuk status, `DatePicker` kalender untuk tenggat, Radix `Checkbox`, `ToggleGroup`, `Progress`, `Table`, `Textarea`, `Button`, `Badge`, dan komponen feedback) tanpa elemen kontrol HTML native.
 
 Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (4/4 lolos), audit grep memastikan nol kontrol HTML native di `src/components/*.tsx`, serta pengujian Chromium interaktif & inspeksi tangkapan layar pada 1440 px dan 320 px (preset `7 hari terakhir`, perpindahan dasar `Tanggal dibuat` ↔ `Tenggat`, mode adaptif `Berdasarkan tanggal aktivitas` pada Timeline, rentang kalender kustom, reset pil filter, Radix `Select` + `DatePicker` kalender + `Checkbox` di dalam dialog pekerjaan, nol overflow horizontal, dan nol error konsol).
+
+## Tahap 7 · Fitur proyek dan sinkronisasi progres otomatis
+
+- [x] Setiap pekerjaan dapat memiliki nol, satu, atau banyak fitur (judul wajib 1–140 karakter, catatan opsional maksimal 1.000 karakter, dan status dari lima status yang sama termasuk Batal).
+- [x] Fitur dapat ditambahkan saat membuat pekerjaan baru maupun dikelola (tambah, edit, ubah status, hapus) langsung di dalam dialog pekerjaan.
+- [x] Fitur berstatus **Batal** dikecualikan dari pembagi persentase progres (`selesai / fitur aktif`). Jika seluruh fitur Batal, progres `0%`.
+- [x] Status pekerjaan induk diturunkan otomatis dari kombinasi fitur dan perubahannya otomatis tercatat pada Timeline.
+- [x] Selama pekerjaan memiliki minimal satu fitur, status induk dikunci di Daftar, Kanban (drag maupun menu), dan dialog edit dengan keterangan *Otomatis dari fitur*, serta `PATCH /api/work/{id}` yang mengganti status secara manual ditolak dengan HTTP `409`. Setelah fitur terakhir dihapus, status induk kembali dapat diubah manual.
+- [x] Ringkasan progres fitur tampil konsisten pada Daftar, Kanban, dan Timeline Card, serta tetap dapat dibaca offline dari snapshot terakhir.
+- [x] Migrasi database v0, v1, dan v2 ke v3 mempertahankan seluruh data sebelumnya.
+
+Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (6/6 lulus: migrasi `v0→v3`, `v1→v3`, `v2→v3`, CRUD fitur, `POST /api/work` dengan `features[]`, aturan sinkronisasi status + pengecualian `Batal`, penguncian `409`, pembukaan kunci setelah fitur terakhir dihapus, pencatatan otomatis ke Timeline, dan cascade delete), audit nol kontrol HTML native di `src/components/*.tsx`, `impeccable detect --json --changed` (exit code 0), serta inspeksi tangkapan layar produksi pada `1440×900`, `390×844`, dan `320×740` untuk Daftar, Kanban, dan Timeline Card tanpa overflow horizontal.

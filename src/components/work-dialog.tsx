@@ -2,19 +2,43 @@
 
 import Link from "next/link";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
-import { Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, Plus, Trash2 } from "lucide-react";
+import {
+  Check, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, Layers, Lock, Plus, Trash2, X,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-chips";
-import { isStatus, statusLabels, statuses, workLimits, type Status, type UserSummary, type Work, type WorkInput } from "@/lib/work";
+import {
+  deriveWorkProgress,
+  isStatus,
+  statusLabels,
+  statuses,
+  workLimits,
+  type Status,
+  type UserSummary,
+  type Work,
+  type WorkFeature,
+  type WorkFeatureInput,
+  type WorkFeaturePatch,
+  type WorkInput,
+} from "@/lib/work";
 
 const statusIcons = { todo: Circle, doing: CirclePlay, pending: CirclePause, done: CircleCheck, canceled: CircleX };
+
+type DraftFeature = {
+  tempId: string;
+  title: string;
+  notes: string;
+  status: Status;
+};
 
 type EditorProps = {
   work?: Work;
@@ -24,15 +48,50 @@ type EditorProps = {
   readOnly: boolean;
   onClose: () => void;
   onSave: (data: WorkInput) => Promise<void>;
+  onFeatureMutate: (
+    method: "POST" | "PATCH" | "DELETE",
+    workId: string,
+    featureId: string | null,
+    body?: WorkFeatureInput | WorkFeaturePatch,
+  ) => Promise<Work | undefined>;
   returnFocus: RefObject<HTMLElement | null>;
 };
 
-export function WorkEditor({ work, initialStatus, users, saving, readOnly, onClose, onSave, returnFocus }: EditorProps) {
+export function WorkEditor({
+  work,
+  initialStatus,
+  users,
+  saving,
+  readOnly,
+  onClose,
+  onSave,
+  onFeatureMutate,
+  returnFocus,
+}: EditorProps) {
   const [error, setError] = useState("");
-  const [status, setStatus] = useState<Status>(() => work?.status ?? initialStatus);
+  const [manualStatus, setManualStatus] = useState<Status>(() => work?.status ?? initialStatus);
   const [dueDate, setDueDate] = useState<string | null>(() => work?.dueDate ?? null);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => (work?.assignees ?? []).map((user) => user.id));
+
+  // Draft features used only before a brand-new work item is created
+  const [drafts, setDrafts] = useState<DraftFeature[]>([]);
+  const [newFeatureTitle, setNewFeatureTitle] = useState("");
+  const [newFeatureNotes, setNewFeatureNotes] = useState("");
+  const [newFeatureStatus, setNewFeatureStatus] = useState<Status>("todo");
+  const [showNewNotes, setShowNewNotes] = useState(false);
+  const [featureError, setFeatureError] = useState("");
+  const [editingFeatureId, setEditingFeatureId] = useState<string | null>(null);
+  const [editFeatureTitle, setEditFeatureTitle] = useState("");
+  const [editFeatureNotes, setEditFeatureNotes] = useState("");
+
   const titleInput = useRef<HTMLInputElement>(null);
+  const newFeatureInput = useRef<HTMLInputElement>(null);
+  const isExisting = Boolean(work);
+  const savedFeatures: WorkFeature[] = work?.features ?? [];
+  const featureItems = isExisting ? savedFeatures : drafts;
+  const featureProgress = deriveWorkProgress(featureItems);
+  const hasFeatures = featureItems.length > 0;
+  const effectiveStatus = featureProgress ? featureProgress.status : manualStatus;
   const title = readOnly ? "Detail pekerjaan" : work ? "Edit pekerjaan" : "Tambah pekerjaan";
 
   function toggleUser(id: string) {
@@ -42,13 +101,133 @@ export function WorkEditor({ work, initialStatus, users, saving, readOnly, onClo
     );
   }
 
+  async function handleAddFeature() {
+    if (readOnly || saving) return;
+    const cleanedTitle = newFeatureTitle.trim();
+    const cleanedNotes = newFeatureNotes.trim();
+    if (!cleanedTitle) {
+      setFeatureError("Isi judul fitur terlebih dahulu.");
+      newFeatureInput.current?.focus();
+      return;
+    }
+    if (cleanedTitle.length > workLimits.featureTitle) {
+      setFeatureError(`Judul fitur maksimal ${workLimits.featureTitle} karakter.`);
+      return;
+    }
+    if (cleanedNotes.length > workLimits.featureNotes) {
+      setFeatureError(`Catatan fitur maksimal ${workLimits.featureNotes} karakter.`);
+      return;
+    }
+    setFeatureError("");
+
+    if (!work) {
+      setDrafts((current) => [
+        ...current,
+        {
+          tempId: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          title: cleanedTitle,
+          notes: cleanedNotes,
+          status: newFeatureStatus,
+        },
+      ]);
+      setNewFeatureTitle("");
+      setNewFeatureNotes("");
+      setNewFeatureStatus("todo");
+      setShowNewNotes(false);
+      newFeatureInput.current?.focus();
+      return;
+    }
+
+    try {
+      const updated = await onFeatureMutate("POST", work.id, null, {
+        title: cleanedTitle,
+        notes: cleanedNotes,
+        status: newFeatureStatus,
+      });
+      if (updated) {
+        setManualStatus(updated.status);
+        setNewFeatureTitle("");
+        setNewFeatureNotes("");
+        setNewFeatureStatus("todo");
+        setShowNewNotes(false);
+        newFeatureInput.current?.focus();
+      }
+    } catch (err) {
+      setFeatureError(err instanceof Error ? err.message : "Fitur gagal ditambahkan. Coba lagi.");
+    }
+  }
+
+  async function handleFeatureStatus(featureId: string, nextStatus: Status) {
+    if (readOnly || saving) return;
+    setFeatureError("");
+    if (!work) {
+      setDrafts((current) => current.map((item) => (item.tempId === featureId ? { ...item, status: nextStatus } : item)));
+      return;
+    }
+    try {
+      const updated = await onFeatureMutate("PATCH", work.id, featureId, { status: nextStatus });
+      if (updated) setManualStatus(updated.status);
+    } catch (err) {
+      setFeatureError(err instanceof Error ? err.message : "Status fitur gagal diperbarui.");
+    }
+  }
+
+  function startEditFeature(item: WorkFeature | DraftFeature) {
+    const id = "id" in item ? item.id : item.tempId;
+    setEditingFeatureId(id);
+    setEditFeatureTitle(item.title);
+    setEditFeatureNotes(item.notes);
+    setFeatureError("");
+  }
+
+  async function saveEditFeature(featureId: string) {
+    if (readOnly || saving) return;
+    const cleanedTitle = editFeatureTitle.trim();
+    const cleanedNotes = editFeatureNotes.trim();
+    if (!cleanedTitle) {
+      setFeatureError("Judul fitur wajib diisi.");
+      return;
+    }
+    setFeatureError("");
+    if (!work) {
+      setDrafts((current) =>
+        current.map((item) => (item.tempId === featureId ? { ...item, title: cleanedTitle, notes: cleanedNotes } : item)),
+      );
+      setEditingFeatureId(null);
+      return;
+    }
+    try {
+      await onFeatureMutate("PATCH", work.id, featureId, { title: cleanedTitle, notes: cleanedNotes });
+      setEditingFeatureId(null);
+    } catch (err) {
+      setFeatureError(err instanceof Error ? err.message : "Fitur gagal diperbarui.");
+    }
+  }
+
+  async function handleDeleteFeature(featureId: string) {
+    if (readOnly || saving) return;
+    setFeatureError("");
+    if (!work) {
+      setDrafts((current) => current.filter((item) => item.tempId !== featureId));
+      if (editingFeatureId === featureId) setEditingFeatureId(null);
+      return;
+    }
+    try {
+      const updated = await onFeatureMutate("DELETE", work.id, featureId);
+      if (updated) setManualStatus(updated.status);
+      if (editingFeatureId === featureId) setEditingFeatureId(null);
+    } catch (err) {
+      setFeatureError(err instanceof Error ? err.message : "Fitur gagal dihapus.");
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving || readOnly) return;
 
     const data = new FormData(event.currentTarget);
     const workTitle = String(data.get("title") ?? "").trim();
-    if (!workTitle || !isStatus(status)) {
+    if (!workTitle || !isStatus(effectiveStatus)) {
       setError("Isi judul dan pilih status pekerjaan.");
       titleInput.current?.focus();
       return;
@@ -58,10 +237,13 @@ export function WorkEditor({ work, initialStatus, users, saving, readOnly, onClo
     try {
       await onSave({
         title: workTitle,
-        status,
+        status: effectiveStatus,
         notes: String(data.get("notes") ?? ""),
         dueDate,
         assigneeIds: selectedIds,
+        ...(!work && drafts.length > 0
+          ? { features: drafts.map(({ title: fTitle, notes, status }) => ({ title: fTitle, notes, status })) }
+          : {}),
       });
       onClose();
     } catch (err) {
@@ -70,19 +252,26 @@ export function WorkEditor({ work, initialStatus, users, saving, readOnly, onClo
     }
   }
 
-  const ActiveStatusIcon = statusIcons[status];
+  const ActiveStatusIcon = statusIcons[effectiveStatus];
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !saving) onClose(); }}>
-      <DialogContent onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        if (returnFocus.current?.isConnected) returnFocus.current.focus();
-      }}>
+      <DialogContent
+        className="work-editor-dialog"
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (returnFocus.current?.isConnected) returnFocus.current.focus();
+        }}
+      >
         <div className="dialog-heading">
           <span className="dialog-icon">{work ? <FilePen size={21} aria-hidden="true" /> : <Plus size={21} aria-hidden="true" />}</span>
           <DialogTitle className="dialog-title">{title}</DialogTitle>
           <DialogDescription className="dialog-description">
-            {readOnly ? "Perubahan dapat disimpan setelah server terhubung." : "Judul dan status wajib diisi."}
+            {readOnly
+              ? "Perubahan dapat disimpan setelah server terhubung."
+              : hasFeatures
+                ? "Status pekerjaan disinkronkan otomatis dari daftar fiturnya."
+                : "Judul dan status wajib diisi."}
           </DialogDescription>
         </div>
         <form onSubmit={submit}>
@@ -105,17 +294,28 @@ export function WorkEditor({ work, initialStatus, users, saving, readOnly, onClo
 
             <div className="editor-grid">
               <div className="field">
-                <Label htmlFor="work-status">Status</Label>
+                <Label htmlFor="work-status">
+                  Status
+                  {hasFeatures && (
+                    <span className="status-auto-note">
+                      <Lock size={11} aria-hidden="true" />Otomatis dari fitur
+                    </span>
+                  )}
+                </Label>
                 <Select
-                  value={status}
-                  onValueChange={(value) => { if (isStatus(value)) setStatus(value); }}
-                  disabled={readOnly}
+                  value={effectiveStatus}
+                  onValueChange={(value) => { if (!hasFeatures && isStatus(value)) setManualStatus(value); }}
+                  disabled={readOnly || hasFeatures}
                 >
-                  <SelectTrigger id="work-status" className={`tone-${status}`} aria-label={`Status: ${statusLabels[status]}`}>
+                  <SelectTrigger
+                    id="work-status"
+                    className={`tone-${effectiveStatus}`}
+                    aria-label={`Status: ${statusLabels[effectiveStatus]}${hasFeatures ? " (otomatis dari fitur)" : ""}`}
+                  >
                     <SelectValue>
                       <span className="ui-select-status">
                         <ActiveStatusIcon size={15} className="menu-status-icon" aria-hidden="true" />
-                        <span>{statusLabels[status]}</span>
+                        <span>{statusLabels[effectiveStatus]}</span>
                       </span>
                     </SelectValue>
                   </SelectTrigger>
@@ -186,6 +386,234 @@ export function WorkEditor({ work, initialStatus, users, saving, readOnly, onClo
               )}
             </div>
 
+            <div className="field features-panel" role="group" aria-labelledby="features-group-label">
+              <div className="features-head">
+                <div id="features-group-label" className="features-title-row">
+                  <Layers size={15} aria-hidden="true" />
+                  <span>Fitur proyek <small>Opsional · sinkron otomatis</small></span>
+                </div>
+                {featureProgress && (
+                  <Badge className={`features-summary-badge tone-${featureProgress.status}`}>
+                    {featureProgress.activeTotal === 0
+                      ? `Semua batal (${featureProgress.total})`
+                      : `${featureProgress.done}/${featureProgress.activeTotal} selesai · ${featureProgress.percent}%`}
+                  </Badge>
+                )}
+              </div>
+
+              {featureProgress && (
+                <div className="features-progress-wrap">
+                  <Progress value={featureProgress.percent} aria-label={`Progres fitur ${featureProgress.percent}%`} />
+                  {featureProgress.canceled > 0 && featureProgress.activeTotal > 0 && (
+                    <span className="features-canceled-note">{featureProgress.canceled} fitur batal dikecualikan dari progres</span>
+                  )}
+                </div>
+              )}
+
+              {featureItems.length > 0 && (
+                <ul className="features-list">
+                  {featureItems.map((item) => {
+                    const id = "id" in item ? item.id : item.tempId;
+                    const Icon = statusIcons[item.status];
+                    const isEditing = editingFeatureId === id;
+
+                    return (
+                      <li key={id} className={`feature-row${isEditing ? " is-editing" : ""}`}>
+                        {isEditing ? (
+                          <div className="feature-edit-form">
+                            <Input
+                              aria-label="Edit judul fitur"
+                              value={editFeatureTitle}
+                              onChange={(event) => setEditFeatureTitle(event.target.value)}
+                              maxLength={workLimits.featureTitle}
+                              placeholder="Judul fitur"
+                              disabled={saving || readOnly}
+                            />
+                            <Input
+                              aria-label="Edit catatan fitur"
+                              value={editFeatureNotes}
+                              onChange={(event) => setEditFeatureNotes(event.target.value)}
+                              maxLength={workLimits.featureNotes}
+                              placeholder="Catatan singkat (opsional)"
+                              disabled={saving || readOnly}
+                            />
+                            <div className="feature-edit-actions">
+                              <Button size="sm" variant="outline" onClick={() => setEditingFeatureId(null)} disabled={saving}>
+                                Batal
+                              </Button>
+                              <Button size="sm" onClick={() => void saveEditFeature(id)} disabled={saving}>
+                                <Check size={14} aria-hidden="true" />Simpan fitur
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <>
+                            <div className="feature-row-info">
+                              <span className="feature-row-title">{item.title}</span>
+                              {item.notes && <span className="feature-row-notes">{item.notes}</span>}
+                            </div>
+                            <div className="feature-row-controls">
+                              <Select
+                                value={item.status}
+                                onValueChange={(value) => { if (isStatus(value)) void handleFeatureStatus(id, value); }}
+                                disabled={readOnly || saving}
+                              >
+                                <SelectTrigger
+                                  className={`feature-status-trigger tone-${item.status}`}
+                                  aria-label={`Status fitur ${item.title}: ${statusLabels[item.status]}`}
+                                >
+                                  <SelectValue>
+                                    <span className="ui-select-status">
+                                      <Icon size={13} className="menu-status-icon" aria-hidden="true" />
+                                      <span>{statusLabels[item.status]}</span>
+                                    </span>
+                                  </SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                  {statuses.map((itemStatus) => {
+                                    const OptionIcon = statusIcons[itemStatus];
+                                    return (
+                                      <SelectItem key={itemStatus} value={itemStatus} className={`tone-${itemStatus}`}>
+                                        <span className="ui-select-status">
+                                          <OptionIcon size={14} className="menu-status-icon" aria-hidden="true" />
+                                          <span>{statusLabels[itemStatus]}</span>
+                                        </span>
+                                      </SelectItem>
+                                    );
+                                  })}
+                                </SelectContent>
+                              </Select>
+                              {!readOnly && (
+                                <div className="feature-row-actions">
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="feature-icon-btn"
+                                    disabled={saving}
+                                    aria-label={`Edit fitur ${item.title}`}
+                                    onClick={() => startEditFeature(item)}
+                                  >
+                                    <FilePen size={14} aria-hidden="true" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="feature-icon-btn feature-delete-btn"
+                                    disabled={saving}
+                                    aria-label={`Hapus fitur ${item.title}`}
+                                    onClick={() => void handleDeleteFeature(id)}
+                                  >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+
+              {!readOnly && (
+                <div className="feature-add-box">
+                  <div className="feature-add-row">
+                    <Input
+                      ref={newFeatureInput}
+                      aria-label="Judul fitur baru"
+                      placeholder="Tambah fitur baru…"
+                      value={newFeatureTitle}
+                      onChange={(event) => setNewFeatureTitle(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") {
+                          event.preventDefault();
+                          void handleAddFeature();
+                        }
+                      }}
+                      maxLength={workLimits.featureTitle}
+                      disabled={saving}
+                    />
+                    <Select
+                      value={newFeatureStatus}
+                      onValueChange={(value) => { if (isStatus(value)) setNewFeatureStatus(value); }}
+                      disabled={saving}
+                    >
+                      <SelectTrigger
+                        className={`feature-status-trigger tone-${newFeatureStatus}`}
+                        aria-label={`Status fitur baru: ${statusLabels[newFeatureStatus]}`}
+                      >
+                        <SelectValue>
+                          <span className="ui-select-status">
+                            {(() => {
+                              const NewIcon = statusIcons[newFeatureStatus];
+                              return <NewIcon size={13} className="menu-status-icon" aria-hidden="true" />;
+                            })()}
+                            <span>{statusLabels[newFeatureStatus]}</span>
+                          </span>
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {statuses.map((itemStatus) => {
+                          const OptionIcon = statusIcons[itemStatus];
+                          return (
+                            <SelectItem key={itemStatus} value={itemStatus} className={`tone-${itemStatus}`}>
+                              <span className="ui-select-status">
+                                <OptionIcon size={14} className="menu-status-icon" aria-hidden="true" />
+                                <span>{statusLabels[itemStatus]}</span>
+                              </span>
+                            </SelectItem>
+                          );
+                        })}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="feature-add-btn"
+                      disabled={saving}
+                      onClick={() => void handleAddFeature()}
+                    >
+                      <Plus size={14} aria-hidden="true" />Tambah
+                    </Button>
+                  </div>
+
+                  {showNewNotes ? (
+                    <div className="feature-new-notes">
+                      <Input
+                        aria-label="Catatan fitur baru"
+                        placeholder="Catatan singkat fitur (opsional)"
+                        value={newFeatureNotes}
+                        onChange={(event) => setNewFeatureNotes(event.target.value)}
+                        maxLength={workLimits.featureNotes}
+                        disabled={saving}
+                      />
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="feature-icon-btn"
+                        aria-label="Sembunyikan catatan fitur baru"
+                        onClick={() => { setShowNewNotes(false); setNewFeatureNotes(""); }}
+                      >
+                        <X size={14} aria-hidden="true" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      variant="unstyled"
+                      size="none"
+                      className="feature-notes-toggle"
+                      onClick={() => setShowNewNotes(true)}
+                    >
+                      + Tambah catatan fitur
+                    </Button>
+                  )}
+                </div>
+              )}
+
+              {featureError && <p className="form-error" role="alert">{featureError}</p>}
+            </div>
+
             <div className="field">
               <Label htmlFor="work-notes">
                 Catatan <small>Opsional</small>
@@ -193,7 +621,7 @@ export function WorkEditor({ work, initialStatus, users, saving, readOnly, onClo
               <Textarea
                 id="work-notes"
                 name="notes"
-                rows={4}
+                rows={3}
                 maxLength={workLimits.notes}
                 placeholder="Tambahkan detail pekerjaan…"
                 defaultValue={work?.notes ?? ""}
@@ -238,7 +666,7 @@ export function DeleteWorkDialog({ work, saving, onClose, onDelete }: {
           <span className="dialog-icon danger"><Trash2 size={20} aria-hidden="true" /></span>
           <DialogTitle className="dialog-title">Hapus pekerjaan?</DialogTitle>
           <DialogDescription className="dialog-description">
-            “{work.title}” akan dihapus secara permanen.
+            “{work.title}”{(work.features?.length ?? 0) > 0 ? ` beserta ${work.features!.length} fiturnya` : ""} akan dihapus secara permanen.
           </DialogDescription>
         </div>
         {error && <p className="form-error" role="alert">{error}</p>}

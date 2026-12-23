@@ -6,7 +6,7 @@ Pilih **Timeline** di sebelah **Daftar** untuk melihat pembuatan pekerjaan dan p
 
 ## Menjalankan aplikasi
 
-Gunakan Node.js 22.15 atau lebih baru dan npm.
+Gunakan Node.js 26 atau lebih baru dan npm (`nvm install` membaca `.nvmrc`).
 
 ```sh
 npm ci
@@ -32,6 +32,7 @@ Salin [.env.example](.env.example) menjadi `.env` lalu sesuaikan `PORT`, `HOSTNA
 
 ```sh
 cp .env.example .env
+nvm use
 npm ci
 npm run build
 npm run pm2:start

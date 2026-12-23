@@ -16,12 +16,19 @@ const hostname = (process.env.HOSTNAME ?? "127.0.0.1").trim() || "127.0.0.1";
 const dbPath = process.env.WORKLIST_DB_PATH?.trim();
 const basePath = process.env.BASE_PATH?.trim();
 
+// PM2 daemon bisa berjalan di Node lain (mis. Node sistem), jadi interpreter ditentukan di sini.
+const interpreter = process.env.NODE_BINARY?.trim() || process.execPath;
+if (!process.env.NODE_BINARY?.trim() && Number(process.versions.node.split(".")[0]) < 26) {
+  throw new Error(`Butuh Node 26, sekarang ${process.version}. Jalankan "nvm use" atau isi NODE_BINARY di .env.`);
+}
+
 module.exports = {
   apps: [
     {
       name: "ruangkerja",
       cwd: __dirname,
       script: "node_modules/next/dist/bin/next",
+      interpreter,
       args: ["start", "--hostname", hostname, "--port", String(port)],
       exec_mode: "fork",
       instances: 1,

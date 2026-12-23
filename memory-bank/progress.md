@@ -81,3 +81,16 @@ Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (4
 - [x] Migrasi database v0, v1, dan v2 ke v3 mempertahankan seluruh data sebelumnya.
 
 Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (6/6 lulus: migrasi `v0→v3`, `v1→v3`, `v2→v3`, CRUD fitur, `POST /api/work` dengan `features[]`, aturan sinkronisasi status + pengecualian `Batal`, penguncian `409`, pembukaan kunci setelah fitur terakhir dihapus, pencatatan otomatis ke Timeline, dan cascade delete), audit nol kontrol HTML native di `src/components/*.tsx`, `impeccable detect --json --changed` (exit code 0), serta inspeksi tangkapan layar produksi pada `1440×900`, `390×844`, dan `320×740` untuk Daftar, Kanban, dan Timeline Card tanpa overflow horizontal.
+
+## Tahap 8 · Master Client dan filter client
+
+- [x] Halaman `/clients` menampilkan daftar client beserta jumlah pekerjaan terkait dan status dapat dihapus, tanpa login.
+- [x] Client dapat ditambah dan diedit namanya (1–80 karakter, unik case-insensitive); perubahan nama langsung tampil di pekerjaan terkait.
+- [x] Penghapusan client yang masih dipakai di pekerjaan apa pun (termasuk Selesai/Batal) ditolak dengan HTTP `409` dan pesan bahasa Indonesia.
+- [x] Setiap pekerjaan mendukung pemilihan nol atau satu client opsional melalui dialog edit maupun API `PATCH /api/work/{id}`.
+- [x] Badge client tampil ringkas pada Daftar, Kanban, dan Timeline Card.
+- [x] Filter client (`Semua client`, `Tanpa client`, atau client tertentu) berlaku di tampilan Daftar, Kanban, dan Timeline, serta pencarian ikut mencocokkan nama client.
+- [x] Migrasi database v0, v1, v2, dan v3 ke v4 mempertahankan seluruh data sebelumnya.
+- [x] Daftar client terakhir dapat dibaca offline dari snapshot terakhir (`ruangkerja:clients-v1` + cache service worker `ruangkerja-shell-v5` untuk `/`, `/clients`, dan `/users`).
+
+Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (8/8 lulus: migrasi `v0/v1/v2/v3 → v4`, CRUD client, duplikasi `409`, larangan hapus client terpakai `409`, sinkronisasi nama pada pekerjaan, `POST/PUT/PATCH clientId`, dan halaman `/clients` `200`), audit nol kontrol HTML native di `src/components/*.tsx`, serta inspeksi tangkapan layar produksi pada `1440×900` dan `320×740` untuk Daftar, Master Client, Kanban, dan Timeline Card.

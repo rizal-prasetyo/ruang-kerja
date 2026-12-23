@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRef, useState, type DragEvent } from "react";
 import {
-  CalendarDays, Check, ChevronDown, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, GripVertical,
+  Building2, CalendarDays, Check, ChevronDown, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, GripVertical,
   Lock, MoreHorizontal, Plus, Trash2, UserRound, Users,
 } from "lucide-react";
-import { FeatureProgressMeter } from "@/components/feature-progress";
+import { FeatureDetailsList, FeatureProgressMeter } from "@/components/feature-progress";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +27,7 @@ export function WorkKanban({
   busy,
   today,
   onStatus,
+  onFeatureStatus,
   onToggleAssignee,
   onAddInStatus,
   onEdit,
@@ -39,6 +40,7 @@ export function WorkKanban({
   busy: boolean;
   today?: Date;
   onStatus: (item: Work, status: Status) => void;
+  onFeatureStatus: (item: Work, featureId: string, status: Status) => void;
   onToggleAssignee: (item: Work, userId: string) => void;
   onAddInStatus: (status: Status, trigger: HTMLElement) => void;
   onEdit: (item: Work, trigger: HTMLElement) => void;
@@ -199,6 +201,7 @@ export function WorkKanban({
                             onDragStart={(event) => handleDragStart(event, item)}
                             onDragEnd={handleDragEnd}
                             onStatus={(next) => onStatus(item, next)}
+                            onFeatureStatus={(featureId, next) => onFeatureStatus(item, featureId, next)}
                             onToggleAssignee={(userId) => onToggleAssignee(item, userId)}
                             onEdit={(trigger) => onEdit(item, trigger)}
                             onDelete={(trigger) => onDelete(item, trigger)}
@@ -240,6 +243,7 @@ function KanbanCard({
   onDragStart,
   onDragEnd,
   onStatus,
+  onFeatureStatus,
   onToggleAssignee,
   onEdit,
   onDelete,
@@ -252,15 +256,19 @@ function KanbanCard({
   onDragStart: (event: DragEvent<HTMLElement>) => void;
   onDragEnd: () => void;
   onStatus: (status: Status) => void;
+  onFeatureStatus: (featureId: string, status: Status) => void;
   onToggleAssignee: (userId: string) => void;
   onEdit: (trigger: HTMLElement) => void;
   onDelete: (trigger: HTMLElement) => void;
 }) {
   const menuButton = useRef<HTMLButtonElement>(null);
+  const [featuresOpen, setFeaturesOpen] = useState(false);
   const assignees = item.assignees ?? [];
   const assigneeIds = new Set(assignees.map((user) => user.id));
+  const features = item.features ?? [];
   const featureProgress = workFeatureProgressOf(item);
   const statusLocked = featureProgress !== null;
+  const detailId = `kanban-features-${item.id}`;
 
   return (
     <article
@@ -344,9 +352,36 @@ function KanbanCard({
         </DropdownMenu>
       </div>
 
+      {item.client && (
+        <Badge className="client-badge" title={`Client: ${item.client.name}`}>
+          <Building2 size={11} aria-hidden="true" />
+          <span>{item.client.name}</span>
+        </Badge>
+      )}
+
       {item.notes && <p className="kanban-card-notes">{item.notes}</p>}
 
-      {featureProgress && <FeatureProgressMeter progress={featureProgress} compact />}
+      {featureProgress && (
+        <div className="feature-meter-group">
+          <FeatureProgressMeter
+            progress={featureProgress}
+            compact
+            expanded={featuresOpen}
+            controlsId={detailId}
+            onToggle={() => setFeaturesOpen((open) => !open)}
+          />
+          {featuresOpen && features.length > 0 && (
+            <FeatureDetailsList
+              id={detailId}
+              features={features}
+              progress={featureProgress}
+              busy={busy}
+              compact
+              onFeatureStatus={onFeatureStatus}
+            />
+          )}
+        </div>
+      )}
 
       <div className="kanban-card-footer">
         <DropdownMenu modal={false}>

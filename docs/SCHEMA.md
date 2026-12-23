@@ -6,6 +6,7 @@
 
 ```mermaid
 erDiagram
+  CLIENTS ||--o{ WORK : menaungi
   WORK ||--o{ WORK_FEATURE : memiliki
   WORK ||--o{ WORK_ACTIVITY : mencatat
   WORK ||--o{ WORK_ASSIGNEE : ditugaskan
@@ -18,8 +19,15 @@ erDiagram
     text created_at
     text updated_at
   }
+  CLIENTS {
+    text id PK
+    text name UK
+    text created_at
+    text updated_at
+  }
   WORK {
     text id PK
+    text client_id FK
     text title
     text notes
     text status
@@ -68,6 +76,9 @@ type ActivityKind = "created" | "status" | "assignees";
 type User = { id: string; name: string; createdAt: string; updatedAt: string };
 type UserInput = { name: string };
 type UserSummary = User & { workCount: number; historyCount: number; canDelete: boolean };
+type Client = { id: string; name: string; createdAt: string; updatedAt: string };
+type ClientInput = { name: string };
+type ClientSummary = Client & { workCount: number; canDelete: boolean };
 type WorkFeatureInput = { title: string; notes?: string; status?: Status };
 type WorkFeaturePatch = { title?: string; notes?: string; status?: Status };
 type WorkFeature = {
@@ -95,8 +106,14 @@ type WorkInput = {
   notes: string;
   status: Status;
   dueDate: string | null;
+  clientId?: string | null;
   assigneeIds?: string[];
   features?: WorkFeatureInput[];
+};
+type WorkPatch = {
+  status?: Status;
+  clientId?: string | null;
+  assigneeIds?: string[];
 };
 type WorkActivity = {
   id: number;
@@ -111,6 +128,7 @@ type Work = WorkInput & {
   id: string;
   createdAt: string;
   updatedAt: string;
+  client?: Client | null;
   assignees?: User[];
   features?: WorkFeature[];
   featureProgress?: FeatureProgress | null;
@@ -125,11 +143,15 @@ type Work = WorkInput & {
 | GET /api/work | — | 200 dengan daftar `Work[]` |
 | POST /api/work | `WorkInput` | 201 dengan `Work` |
 | PUT /api/work/{id} | `WorkInput` | 200 dengan `Work` |
-| PATCH /api/work/{id} | `{ status?, assigneeIds? }` | 200 dengan `Work` |
+| PATCH /api/work/{id} | `{ status?, clientId?, assigneeIds? }` | 200 dengan `Work` |
 | DELETE /api/work/{id} | — | 204 tanpa body |
 | POST /api/work/{id}/features | `WorkFeatureInput` | 201 dengan `Work` induk terbaru |
 | PATCH /api/work/{id}/features/{featureId} | `WorkFeaturePatch` | 200 dengan `Work` induk terbaru |
 | DELETE /api/work/{id}/features/{featureId} | — | 200 dengan `Work` induk terbaru |
+| GET /api/clients | — | 200 dengan daftar `ClientSummary[]` |
+| POST /api/clients | `ClientInput` | 201 dengan `ClientSummary` |
+| PUT /api/clients/{id} | `ClientInput` | 200 dengan `ClientSummary` |
+| DELETE /api/clients/{id} | — | 204 tanpa body |
 | GET /api/users | — | 200 dengan daftar `UserSummary[]` |
 | POST /api/users | `UserInput` | 201 dengan `UserSummary` |
 | PUT /api/users/{id} | `UserInput` | 200 dengan `UserSummary` |

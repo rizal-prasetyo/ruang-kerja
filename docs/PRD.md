@@ -60,6 +60,7 @@ Ringkasan operasional berupa jumlah per status dan rasio selesai. Impor dan eksp
 5. Tampilan papan Kanban lima kolom (termasuk Batal) dengan drag-and-drop, pemindahan status aksesibel, dan pengurutan per kolom.
 6. Filter periode tanggal adaptif (preset cepat + kalender rentang kustom) serta standardisasi seluruh elemen UI berbasis komponen (`src/components/ui/`).
 7. Fitur dalam proyek/pekerjaan dengan 5 status yang sama serta sinkronisasi progres dan status otomatis ke pekerjaan induk.
+8. Master Client (`/clients`), pilihan client opsional pada pekerjaan/proyek, badge client, dan filter client lintas tampilan.
 
 ## 9. Timeline aktivitas pekerjaan
 
@@ -137,4 +138,19 @@ Sebagai pengguna, saya dapat memecah satu pekerjaan/proyek menjadi beberapa fitu
 - Perubahan status induk hasil sinkronisasi otomatis tercatat pada Timeline.
 - Selama pekerjaan memiliki minimal satu fitur, status induk dikunci di Daftar, Kanban (drag maupun menu), dan dialog edit dengan keterangan *Otomatis dari fitur*, serta `PATCH /api/work/{id}` yang mencoba mengganti status secara manual ditolak dengan HTTP `409`. Setelah fitur terakhir dihapus, status induk kembali dapat diubah manual.
 - Ringkasan progres fitur (jumlah selesai/aktif, persentase, dan bilah progres) tampil konsisten pada Daftar, Kanban, dan Timeline Card, serta tetap dapat dibaca offline dari snapshot terakhir.
+
+## 15. Master Client dan filter client
+
+Sebagai pengguna, saya dapat mengelola daftar client di `/clients`, memilih satu client opsional pada setiap proyek/pekerjaan, dan memfilter pekerjaan berdasarkan client.
+
+### Kriteria penerimaan
+
+- Halaman khusus `/clients` menampilkan daftar client beserta jumlah pekerjaan terkait dan status apakah client dapat dihapus, tanpa login.
+- Client hanya menyimpan nama (wajib, 1–80 karakter, unik tanpa membedakan huruf besar/kecil).
+- Client dapat ditambah dan diedit namanya; perubahan nama langsung tampil di seluruh pekerjaan terkait.
+- Client yang masih dipakai pada pekerjaan apa pun (termasuk Selesai/Batal) tidak dapat dihapus dan ditolak dengan HTTP `409` serta pesan bahasa Indonesia. Client yang belum dipakai dapat dihapus setelah konfirmasi.
+- Setiap pekerjaan dapat memilih nol atau satu client melalui dialog tambah/edit pekerjaan (`Tanpa client` tersedia).
+- Badge client tampil ringkas pada Daftar, Kanban, dan Timeline Card.
+- Filter client (`Semua client`, `Tanpa client`, atau client tertentu) berlaku di tampilan Daftar, Kanban, dan Timeline, serta pencarian ikut mencocokkan nama client.
+- Daftar client terakhir yang berhasil dimuat dapat dibaca offline pada mode baca saja.
 

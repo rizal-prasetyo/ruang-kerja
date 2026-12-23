@@ -106,9 +106,11 @@ export function useWork() {
       commit(result ? [result, ...remaining] : remaining);
       setNotice(
         method === "PATCH"
-          ? body && "assigneeIds" in body && !("status" in body)
+          ? body && "assigneeIds" in body && !("status" in body) && !("clientId" in body)
             ? "Penanggung jawab diperbarui."
-            : "Status diperbarui."
+            : body && "clientId" in body && !("status" in body) && !("assigneeIds" in body)
+              ? "Client diperbarui."
+              : "Status diperbarui."
           : {
               POST: "Pekerjaan ditambahkan.",
               PUT: "Perubahan disimpan.",

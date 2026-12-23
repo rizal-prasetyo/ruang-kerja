@@ -1,5 +1,7 @@
 # Catatan perubahan
 
+Pembaruan menambah Master Client (`/clients`) tanpa login, pilihan client opsional pada pekerjaan (`work.client_id`, skema SQLite v4), badge client di Daftar/Kanban/Timeline Card, dan filter client lintas tampilan.
+
 Pembaruan menambah fitur dalam proyek/pekerjaan (`work_feature`, skema SQLite v3) dengan lima status yang sama, sinkronisasi progres dan status otomatis ke proyek induk (mengecualikan fitur Batal dari pembagi), penguncian status manual induk saat fitur ada, pengelolaan fitur di dialog pekerjaan, serta ringkasan progres di Daftar, Kanban, dan Timeline Card.
 
 Pembaruan menambah filter periode tanggal adaptif (`DateRangePicker` dengan preset cepat dan kalender rentang kustom), memigrasikan seluruh elemen form & kontrol UI ke komponen `src/components/ui/` berbasis Radix UI (tanpa elemen kontrol HTML native), serta menerapkan seluruh perbaikan audit UI/UX, aksesibilitas WCAG 2.2, dan motion (RFC-004).

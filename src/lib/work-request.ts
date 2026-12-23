@@ -1,4 +1,4 @@
-import { isStatus, normalizeAssigneeIds, workLimits, type UserInput, type WorkFeatureInput, type WorkFeaturePatch, type WorkInput, type WorkPatch } from "@/lib/work";
+import { isStatus, normalizeAssigneeIds, workLimits, type ClientInput, type UserInput, type WorkFeatureInput, type WorkFeaturePatch, type WorkInput, type WorkPatch } from "@/lib/work";
 
 export class RequestError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -26,6 +26,10 @@ export function missingWork() {
 
 export function missingFeature() {
   return json({ error: "Fitur ini sudah tidak tersedia." }, 404);
+}
+
+export function missingClient() {
+  return json({ error: "Client ini sudah tidak tersedia." }, 404);
 }
 
 export function missingUser() {
@@ -59,6 +63,13 @@ function parseAssigneeIds(raw: unknown): string[] {
   return normalizeAssigneeIds(raw as string[]);
 }
 
+function parseClientId(raw: unknown): string | null {
+  if (raw === null) return null;
+  if (typeof raw !== "string") throw new RequestError("Client tidak valid.");
+  const trimmed = raw.trim();
+  return trimmed ? trimmed : null;
+}
+
 export function parseWork(value: Record<string, unknown>): WorkInput {
   const { status } = value;
   if (typeof value.title !== "string" || !value.title.trim() || value.title.trim().length > workLimits.title) {
@@ -82,6 +93,9 @@ export function parseWork(value: Record<string, unknown>): WorkInput {
   }
 
   const result: WorkInput = { title: value.title.trim(), notes: notes.trim(), status, dueDate };
+  if ("clientId" in value && value.clientId !== undefined) {
+    result.clientId = parseClientId(value.clientId);
+  }
   if ("assigneeIds" in value && value.assigneeIds !== undefined) {
     result.assigneeIds = parseAssigneeIds(value.assigneeIds);
   }
@@ -146,13 +160,27 @@ export function parseWorkPatch(value: Record<string, unknown>): WorkPatch {
     if (!isStatus(value.status)) throw new RequestError("Pilih status pekerjaan yang tersedia.");
     patch.status = value.status;
   }
+  if ("clientId" in value && value.clientId !== undefined) {
+    patch.clientId = parseClientId(value.clientId);
+  }
   if ("assigneeIds" in value && value.assigneeIds !== undefined) {
     patch.assigneeIds = parseAssigneeIds(value.assigneeIds);
   }
-  if (patch.status === undefined && patch.assigneeIds === undefined) {
-    throw new RequestError("Tidak ada perubahan status atau penanggung jawab yang dikirim.");
+  if (patch.status === undefined && patch.clientId === undefined && patch.assigneeIds === undefined) {
+    throw new RequestError("Tidak ada perubahan status, client, atau penanggung jawab yang dikirim.");
   }
   return patch;
+}
+
+export function parseClient(value: Record<string, unknown>): ClientInput {
+  if (typeof value.name !== "string") {
+    throw new RequestError(`Nama client wajib diisi, maksimal ${workLimits.clientName} karakter.`);
+  }
+  const name = value.name.trim();
+  if (!name || name.length > workLimits.clientName) {
+    throw new RequestError(`Nama client wajib diisi, maksimal ${workLimits.clientName} karakter.`);
+  }
+  return { name };
 }
 
 export function parseUser(value: Record<string, unknown>): UserInput {

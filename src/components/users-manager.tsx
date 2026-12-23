@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import {
-  ChevronRight, FilePen, ListTodo, Lock, Plus, Search, Trash2, UserPlus, Users, WifiOff,
+  Building2, ChevronRight, FilePen, ListTodo, Lock, Plus, Search, Trash2, UserPlus, Users, WifiOff,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,10 @@ export function UsersManager() {
                 <ListTodo size={18} aria-hidden="true" />
                 <span>Pekerjaan</span>
               </Link>
+              <Link className="nav-choice" href="/clients">
+                <Building2 size={18} aria-hidden="true" />
+                <span>Master Client</span>
+              </Link>
               <Link className="nav-choice" href="/users" aria-current="page">
                 <Users size={18} aria-hidden="true" />
                 <span>Master User</span>
@@ -85,7 +89,8 @@ export function UsersManager() {
         <div className="mobile-nav-bar">
           <nav className="mobile-nav" aria-label="Pindah halaman">
             <Link href="/" className="mobile-nav-link">Pekerjaan</Link>
-            <Link href="/users" className="mobile-nav-link" aria-current="page">Master User</Link>
+            <Link href="/clients" className="mobile-nav-link">Client</Link>
+            <Link href="/users" className="mobile-nav-link" aria-current="page">User</Link>
           </nav>
         </div>
 

@@ -8,6 +8,9 @@ import {
   statuses,
   workLimits,
   type ActivityKind,
+  type Client,
+  type ClientInput,
+  type ClientSummary,
   type Status,
   type User,
   type UserInput,
@@ -33,6 +36,14 @@ type WorkRow = {
   notes: string;
   status: Status;
   dueDate: string | null;
+  clientId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type ClientRow = {
+  id: string;
+  name: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -215,10 +226,29 @@ function migrateToV3(db: DatabaseSync) {
   `);
 }
 
+function migrateToV4(db: DatabaseSync) {
+  db.exec(`
+    CREATE TABLE clients (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND ${workLimits.clientName}),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    ) STRICT;
+
+    CREATE UNIQUE INDEX clients_name_unique ON clients(lower(name));
+
+    ALTER TABLE work ADD COLUMN client_id TEXT REFERENCES clients(id) ON DELETE RESTRICT;
+
+    CREATE INDEX work_by_client ON work(client_id);
+
+    PRAGMA user_version = 4;
+  `);
+}
+
 function migrate(db: DatabaseSync) {
   transaction(db, () => {
     let version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
-    if (version === 3) return;
+    if (version === 4) return;
     if (version === 0) {
       migrateToV1(db);
       version = 1;
@@ -229,6 +259,10 @@ function migrate(db: DatabaseSync) {
     }
     if (version === 2) {
       migrateToV3(db);
+      version = 3;
+    }
+    if (version === 3) {
+      migrateToV4(db);
       return;
     }
     throw new Error("Unsupported Ruangkerja database version");
@@ -251,6 +285,14 @@ function database() {
 
   connection = db;
   return db;
+}
+
+function assertClientExists(db: DatabaseSync, clientId: string | null) {
+  if (!clientId) return;
+  const found = db.prepare("SELECT id FROM clients WHERE id = ?").get(clientId);
+  if (!found) {
+    throw new RequestError("Client yang dipilih sudah tidak tersedia di Master Client.");
+  }
 }
 
 function assertUsersExist(db: DatabaseSync, ids: string[]) {
@@ -385,10 +427,22 @@ function hydrateWorkRows(db: DatabaseSync, rows: WorkRow[], singleWorkId?: strin
     else featuresByWork.set(workId, [feature]);
   }
 
+  const clientIds = Array.from(new Set(rows.map((row) => row.clientId).filter((id): id is string => Boolean(id))));
+  const clientsById = new Map<string, Client>();
+  if (clientIds.length > 0) {
+    const placeholders = clientIds.map(() => "?").join(", ");
+    const clientRows = db.prepare(`
+      SELECT id, name, created_at AS createdAt, updated_at AS updatedAt
+      FROM clients WHERE id IN (${placeholders})
+    `).all(...clientIds) as ClientRow[];
+    for (const client of clientRows) clientsById.set(client.id, client);
+  }
+
   return rows.map((row) => {
     const features = featuresByWork.get(row.id) ?? [];
     return {
       ...row,
+      client: row.clientId ? (clientsById.get(row.clientId) ?? null) : null,
       assignees: assigneesByWork.get(row.id) ?? [],
       features,
       featureProgress: deriveWorkProgress(features),
@@ -399,7 +453,8 @@ function hydrateWorkRows(db: DatabaseSync, rows: WorkRow[], singleWorkId?: strin
 
 function getWorkById(db: DatabaseSync, id: string): Work | undefined {
   const row = db.prepare(`
-    SELECT id, title, notes, status, due_date AS dueDate, created_at AS createdAt, updated_at AS updatedAt
+    SELECT id, title, notes, status, due_date AS dueDate, client_id AS clientId,
+      created_at AS createdAt, updated_at AS updatedAt
     FROM work WHERE id = ?
   `).get(id) as WorkRow | undefined;
   return row ? hydrateWorkRows(db, [row], id)[0] : undefined;
@@ -408,7 +463,8 @@ function getWorkById(db: DatabaseSync, id: string): Work | undefined {
 export function listWork(): Work[] {
   const db = database();
   const rows = db.prepare(`
-    SELECT id, title, notes, status, due_date AS dueDate, created_at AS createdAt, updated_at AS updatedAt
+    SELECT id, title, notes, status, due_date AS dueDate, client_id AS clientId,
+      created_at AS createdAt, updated_at AS updatedAt
     FROM work ORDER BY created_at DESC, id DESC
   `).all() as WorkRow[];
   return hydrateWorkRows(db, rows);
@@ -443,16 +499,18 @@ function insertFeatures(db: DatabaseSync, workId: string, items: WorkFeatureInpu
 export function addWork(input: WorkInput): Work {
   const db = database();
   const id = crypto.randomUUID();
+  const clientId = input.clientId ?? null;
   const assigneeIds = normalizeAssigneeIds(input.assigneeIds ?? []);
   const features = input.features ?? [];
   const initialStatus = deriveWorkProgress(features.map((f) => ({ status: f.status ?? "todo" })))?.status ?? input.status;
 
   return transaction(db, () => {
+    assertClientExists(db, clientId);
     assertUsersExist(db, assigneeIds);
     const now = new Date().toISOString();
     db.prepare(`
-      INSERT INTO work (${workColumns}) VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, input.title, input.notes, initialStatus, input.dueDate, now, now);
+      INSERT INTO work (${workColumns}, client_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, input.title, input.notes, initialStatus, input.dueDate, now, now, clientId);
 
     if (features.length > 0) {
       insertFeatures(db, id, features, now, 0);
@@ -487,10 +545,15 @@ function applyAssigneeChange(db: DatabaseSync, id: string, nextRaw: string[], no
 export function editWork(id: string, input: WorkInput): Work | undefined {
   const db = database();
   return transaction(db, () => {
-    const existing = db.prepare("SELECT id, status FROM work WHERE id = ?").get(id) as { id: string; status: Status } | undefined;
+    const existing = db.prepare("SELECT id, status, client_id AS clientId FROM work WHERE id = ?").get(id) as
+      | { id: string; status: Status; clientId: string | null }
+      | undefined;
     if (!existing) return undefined;
 
     const now = new Date().toISOString();
+    const nextClientId = input.clientId !== undefined ? input.clientId : existing.clientId;
+    assertClientExists(db, nextClientId);
+
     if (input.features !== undefined) {
       db.prepare("DELETE FROM work_feature WHERE work_id = ?").run(id);
       if (input.features.length > 0) insertFeatures(db, id, input.features, now, 0);
@@ -500,8 +563,8 @@ export function editWork(id: string, input: WorkInput): Work | undefined {
     const effectiveStatus = deriveWorkProgress(currentFeatures)?.status ?? input.status;
 
     db.prepare(`
-      UPDATE work SET title = ?, notes = ?, status = ?, due_date = ?, updated_at = ? WHERE id = ?
-    `).run(input.title, input.notes, effectiveStatus, input.dueDate, now, id);
+      UPDATE work SET title = ?, notes = ?, status = ?, due_date = ?, client_id = ?, updated_at = ? WHERE id = ?
+    `).run(input.title, input.notes, effectiveStatus, input.dueDate, nextClientId, now, id);
 
     if (input.assigneeIds !== undefined) {
       applyAssigneeChange(db, id, input.assigneeIds, now);
@@ -529,6 +592,10 @@ export function patchWork(id: string, patch: WorkPatch): Work | undefined {
         );
       }
       db.prepare("UPDATE work SET status = ?, updated_at = ? WHERE id = ?").run(patch.status, now, id);
+    }
+    if (patch.clientId !== undefined) {
+      assertClientExists(db, patch.clientId);
+      db.prepare("UPDATE work SET client_id = ?, updated_at = ? WHERE id = ?").run(patch.clientId, now, id);
     }
     if (patch.assigneeIds !== undefined) {
       applyAssigneeChange(db, id, patch.assigneeIds, now);
@@ -665,5 +732,74 @@ export function deleteUser(id: string): boolean {
       );
     }
     return db.prepare("DELETE FROM users WHERE id = ?").run(id).changes === 1;
+  });
+}
+
+function selectClientSummary(db: DatabaseSync, id?: string): ClientSummary[] {
+  const sql = `
+    SELECT
+      c.id,
+      c.name,
+      c.created_at AS createdAt,
+      c.updated_at AS updatedAt,
+      (SELECT COUNT(*) FROM work w WHERE w.client_id = c.id) AS workCount
+    FROM clients c
+    ${id ? "WHERE c.id = ?" : ""}
+    ORDER BY lower(c.name), c.id
+  `;
+  const rows = (id ? db.prepare(sql).all(id) : db.prepare(sql).all()) as Array<
+    ClientRow & { workCount: number }
+  >;
+  return rows.map((row) => ({
+    ...row,
+    canDelete: row.workCount === 0,
+  }));
+}
+
+export function listClients(): ClientSummary[] {
+  return selectClientSummary(database());
+}
+
+export function addClient(input: ClientInput): ClientSummary {
+  const db = database();
+  const id = crypto.randomUUID();
+  return transaction(db, () => {
+    const duplicate = db.prepare("SELECT id FROM clients WHERE lower(name) = lower(?)").get(input.name);
+    if (duplicate) throw new RequestError("Nama client sudah digunakan.", 409);
+
+    const now = new Date().toISOString();
+    db.prepare("INSERT INTO clients (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)")
+      .run(id, input.name, now, now);
+    return selectClientSummary(db, id)[0];
+  });
+}
+
+export function editClient(id: string, input: ClientInput): ClientSummary | undefined {
+  const db = database();
+  return transaction(db, () => {
+    const existing = db.prepare("SELECT id FROM clients WHERE id = ?").get(id);
+    if (!existing) return undefined;
+
+    const duplicate = db.prepare("SELECT id FROM clients WHERE lower(name) = lower(?) AND id <> ?").get(input.name, id);
+    if (duplicate) throw new RequestError("Nama client sudah digunakan.", 409);
+
+    db.prepare("UPDATE clients SET name = ?, updated_at = ? WHERE id = ?")
+      .run(input.name, new Date().toISOString(), id);
+    return selectClientSummary(db, id)[0];
+  });
+}
+
+export function deleteClient(id: string): boolean {
+  const db = database();
+  return transaction(db, () => {
+    const [summary] = selectClientSummary(db, id);
+    if (!summary) return false;
+    if (!summary.canDelete) {
+      throw new RequestError(
+        "Client tidak dapat dihapus karena masih dipakai oleh pekerjaan. Ubah nama client atau lepaskan dari pekerjaan terlebih dahulu.",
+        409,
+      );
+    }
+    return db.prepare("DELETE FROM clients WHERE id = ?").run(id).changes === 1;
   });
 }

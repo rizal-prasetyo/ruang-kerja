@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import {
-  Check, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, Layers, Lock, Plus, Trash2, X,
+  Building2, Check, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, Layers, Lock, Plus, Trash2, X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,7 @@ import {
   statusLabels,
   statuses,
   workLimits,
+  type ClientSummary,
   type Status,
   type UserSummary,
   type Work,
@@ -40,9 +41,12 @@ type DraftFeature = {
   status: Status;
 };
 
+const NO_CLIENT = "__none__";
+
 type EditorProps = {
   work?: Work;
   initialStatus: Status;
+  clients: ClientSummary[];
   users: UserSummary[];
   saving: boolean;
   readOnly: boolean;
@@ -60,6 +64,7 @@ type EditorProps = {
 export function WorkEditor({
   work,
   initialStatus,
+  clients,
   users,
   saving,
   readOnly,
@@ -71,6 +76,7 @@ export function WorkEditor({
   const [error, setError] = useState("");
   const [manualStatus, setManualStatus] = useState<Status>(() => work?.status ?? initialStatus);
   const [dueDate, setDueDate] = useState<string | null>(() => work?.dueDate ?? null);
+  const [clientId, setClientId] = useState<string | null>(() => work?.clientId ?? work?.client?.id ?? null);
   const [selectedIds, setSelectedIds] = useState<string[]>(() => (work?.assignees ?? []).map((user) => user.id));
 
   // Draft features used only before a brand-new work item is created
@@ -240,6 +246,7 @@ export function WorkEditor({
         status: effectiveStatus,
         notes: String(data.get("notes") ?? ""),
         dueDate,
+        clientId,
         assigneeIds: selectedIds,
         ...(!work && drafts.length > 0
           ? { features: drafts.map(({ title: fTitle, notes, status }) => ({ title: fTitle, notes, status })) }
@@ -347,6 +354,46 @@ export function WorkEditor({
                   placeholder="Pilih tenggat"
                 />
               </div>
+            </div>
+
+            <div className="field">
+              <Label htmlFor="work-client">
+                Client <small>Opsional</small>
+              </Label>
+              {clients.length ? (
+                <Select
+                  value={clientId ?? NO_CLIENT}
+                  onValueChange={(value) => setClientId(value === NO_CLIENT ? null : value)}
+                  disabled={readOnly}
+                >
+                  <SelectTrigger id="work-client" aria-label={`Client: ${clientId ? (clients.find((c) => c.id === clientId)?.name ?? "Client") : "Tanpa client"}`}>
+                    <SelectValue placeholder="Pilih client">
+                      <span className="ui-select-status">
+                        <Building2 size={14} className="menu-status-icon" aria-hidden="true" />
+                        <span>{clientId ? (clients.find((c) => c.id === clientId)?.name ?? "Client") : "Tanpa client"}</span>
+                      </span>
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={NO_CLIENT}>
+                      <span className="ui-select-status">Tanpa client</span>
+                    </SelectItem>
+                    {clients.map((client) => (
+                      <SelectItem key={client.id} value={client.id}>
+                        <span className="ui-select-status">
+                          <Building2 size={14} className="menu-status-icon" aria-hidden="true" />
+                          <span>{client.name}</span>
+                        </span>
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              ) : (
+                <div className="assignee-empty">
+                  <span>Belum ada client di Master Client.</span>
+                  <Link href="/clients" className="inline-link" onClick={onClose}>Kelola Master Client</Link>
+                </div>
+              )}
             </div>
 
             <div className="field assignee-fieldset" role="group" aria-labelledby="assignee-group-label">

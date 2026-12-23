@@ -28,6 +28,22 @@ export type UserSummary = User & {
   canDelete: boolean;
 };
 
+export type Client = {
+  id: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ClientInput = {
+  name: string;
+};
+
+export type ClientSummary = Client & {
+  workCount: number;
+  canDelete: boolean;
+};
+
 export type WorkFeatureInput = {
   title: string;
   notes?: string;
@@ -67,12 +83,14 @@ export type WorkInput = {
   notes: string;
   status: Status;
   dueDate: string | null;
+  clientId?: string | null;
   assigneeIds?: string[];
   features?: WorkFeatureInput[];
 };
 
 export type WorkPatch = {
   status?: Status;
+  clientId?: string | null;
   assigneeIds?: string[];
 };
 
@@ -80,6 +98,7 @@ export type Work = WorkInput & {
   id: string;
   createdAt: string;
   updatedAt: string;
+  client?: Client | null;
   assignees?: User[];
   features?: WorkFeature[];
   featureProgress?: FeatureProgress | null;
@@ -100,7 +119,7 @@ export function isStatus(value: unknown): value is Status {
   return statuses.some((status) => status === value);
 }
 
-export const workLimits = { title: 140, notes: 2000, userName: 80, featureTitle: 140, featureNotes: 1000 };
+export const workLimits = { title: 140, notes: 2000, userName: 80, clientName: 80, featureTitle: 140, featureNotes: 1000 };
 
 export function deriveWorkProgress(features: ReadonlyArray<{ status: Status }>): FeatureProgress | null {
   if (!features.length) return null;

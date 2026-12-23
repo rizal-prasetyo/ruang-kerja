@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { Fragment, useDeferredValue, useEffect, useRef, useState } from "react";
 import {
-  ArrowDownUp, CalendarDays, CalendarRange, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CirclePause,
+  ArrowDownUp, Building2, CalendarDays, CalendarRange, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CirclePause,
   CirclePlay, CircleX, ClipboardList, Columns3, FilePen, History, LayoutGrid, List, ListTodo, Lock, MoreHorizontal, Plus,
   Search, Trash2, UserRound, Users, WifiOff,
 } from "lucide-react";
@@ -21,11 +21,12 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { InstallApp } from "@/components/install-app";
-import { FeatureProgressMeter } from "@/components/feature-progress";
+import { FeatureDetailsList, FeatureProgressMeter } from "@/components/feature-progress";
 import { UserAvatar, UserChipList } from "@/components/user-chips";
 import { DeleteWorkDialog, WorkEditor } from "@/components/work-dialog";
 import { WorkKanban } from "@/components/work-kanban";
 import { collectTimelineEntries, WorkTimeline, type TimelineMode } from "@/components/work-timeline";
+import { useClients } from "@/components/use-clients";
 import { useUsers } from "@/components/use-users";
 import { useWork } from "@/components/use-work";
 import { withBasePath } from "@/lib/base-path";
@@ -40,6 +41,7 @@ import {
 import { localDateKey, statusLabels, statuses, workFeatureProgressOf, type Status, type UserSummary, type Work } from "@/lib/work";
 
 type Filter = "all" | Status;
+type ClientFilter = "all" | "unassigned" | string;
 type UserFilter = "all" | "unassigned" | string;
 type Sort = keyof typeof sortLabels;
 type EditState = { work?: Work; initialStatus: Status };
@@ -81,8 +83,10 @@ function HeroArtwork() {
 
 export function Dashboard() {
   const { work, state, saving, notice, mutate, mutateFeature, refresh } = useWork();
+  const { clients, refresh: refreshClients } = useClients();
   const { users, refresh: refreshUsers } = useUsers();
   const [filter, setFilter] = useState<Filter>("all");
+  const [clientFilter, setClientFilter] = useState<ClientFilter>("all");
   const [userFilter, setUserFilter] = useState<UserFilter>("all");
   const [dateFilter, setDateFilter] = useState<DatePeriodFilter>(defaultDateFilter);
   const [query, setQuery] = useState("");
@@ -112,6 +116,7 @@ export function Dashboard() {
   }, []);
 
   const list = work ?? [];
+  const clientList = clients ?? [];
   const userList = users ?? [];
   const ready = state === "ready";
   const busy = saving || !ready;
@@ -121,6 +126,9 @@ export function Dashboard() {
   const percent = list.length ? Math.round(counts.done / list.length * 100) : 0;
   const deferredQuery = useDeferredValue(query);
   const searchTerm = deferredQuery.trim().toLocaleLowerCase("id");
+  const selectedClient = clientFilter !== "all" && clientFilter !== "unassigned"
+    ? clientList.find((client) => client.id === clientFilter)
+    : undefined;
   const selectedUser = userFilter !== "all" && userFilter !== "unassigned"
     ? userList.find((user) => user.id === userFilter)
     : undefined;
@@ -131,17 +139,22 @@ export function Dashboard() {
 
   useEffect(() => {
     setListLimit(LIST_PAGE_SIZE);
-  }, [filter, userFilter, dateFilter, searchTerm, sort, view]);
+  }, [filter, clientFilter, userFilter, dateFilter, searchTerm, sort, view]);
 
   const baseFiltered = list.filter((item) => {
     if (filter !== "all" && item.status !== filter) return false;
+    const itemClientId = item.clientId ?? item.client?.id ?? null;
+    if (clientFilter === "unassigned" && itemClientId) return false;
+    if (clientFilter !== "all" && clientFilter !== "unassigned" && itemClientId !== clientFilter) {
+      return false;
+    }
     const assignees = item.assignees ?? [];
     if (userFilter === "unassigned" && assignees.length > 0) return false;
     if (userFilter !== "all" && userFilter !== "unassigned" && !assignees.some((user) => user.id === userFilter)) {
       return false;
     }
     if (!searchTerm) return true;
-    return [item.title, item.notes, ...assignees.map((user) => user.name)]
+    return [item.title, item.notes, item.client?.name ?? "", ...assignees.map((user) => user.name)]
       .some((text) => text.toLocaleLowerCase("id").includes(searchTerm));
   });
 
@@ -170,6 +183,7 @@ export function Dashboard() {
   function resetAllFilters() {
     setQuery("");
     selectFilter("all");
+    setClientFilter("all");
     setUserFilter("all");
     setDateFilter(defaultDateFilter);
   }
@@ -189,6 +203,16 @@ export function Dashboard() {
     }
   }
 
+  async function updateFeatureStatus(item: Work, featureId: string, status: Status) {
+    if (busy) return;
+    setActionError("");
+    try {
+      await mutateFeature("PATCH", item.id, featureId, { status });
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : "Status fitur gagal diperbarui. Coba lagi.");
+    }
+  }
+
   async function toggleAssignee(item: Work, userId: string) {
     if (busy) return;
     setActionError("");
@@ -204,12 +228,14 @@ export function Dashboard() {
     }
   }
 
-  const hasFilters = filter !== "all" || userFilter !== "all" || hasDateFilter;
+  const hasFilters = filter !== "all" || clientFilter !== "all" || userFilter !== "all" || hasDateFilter;
   const emptyTitle = searchTerm ? "Pekerjaan tidak ditemukan" :
     list.length === 0 ? "Belum ada pekerjaan" : "Tidak ada pekerjaan yang cocok";
   const emptyDescription = searchTerm ? "Coba kata kunci lain atau hapus pencarian." :
     list.length === 0 ? "Tambahkan pekerjaan pertama untuk mulai mencatat progres." :
-      "Ubah filter status, penanggung jawab, atau periode tanggal untuk melihat pekerjaan lain.";
+      "Ubah filter status, client, penanggung jawab, atau periode tanggal untuk melihat pekerjaan lain.";
+  const clientFilterLabel = clientFilter === "all" ? "Semua client" :
+    clientFilter === "unassigned" ? "Tanpa client" : (selectedClient?.name ?? "Client");
   const userFilterLabel = userFilter === "all" ? "Semua user" :
     userFilter === "unassigned" ? "Tanpa user" : (selectedUser?.name ?? "User");
   const periodPillPrefix = view === "timeline" ? "Aktivitas" : dateFilter.basis === "due" ? "Tenggat" : "Dibuat";
@@ -231,6 +257,11 @@ export function Dashboard() {
                   <ListTodo size={18} aria-hidden="true" />
                   <span>Pekerjaan</span>
                   <Badge className="nav-count">{work ? list.length : "–"}</Badge>
+                </Link>
+                <Link className="nav-choice" href="/clients">
+                  <Building2 size={18} aria-hidden="true" />
+                  <span>Master Client</span>
+                  <Badge className="nav-count">{clients ? clientList.length : "–"}</Badge>
                 </Link>
                 <Link className="nav-choice" href="/users">
                   <Users size={18} aria-hidden="true" />
@@ -287,7 +318,8 @@ export function Dashboard() {
         <div className="mobile-nav-bar">
           <nav className="mobile-nav" aria-label="Pindah halaman">
             <Link href="/" className="mobile-nav-link" aria-current="page">Pekerjaan</Link>
-            <Link href="/users" className="mobile-nav-link">Master User</Link>
+            <Link href="/clients" className="mobile-nav-link">Client</Link>
+            <Link href="/users" className="mobile-nav-link">User</Link>
           </nav>
         </div>
         <main className="page-content">
@@ -340,7 +372,7 @@ export function Dashboard() {
                 message={state === "offline"
                   ? (work ? "Server tidak terhubung. Menampilkan daftar terakhir yang tersimpan." : "Server tidak terhubung. Daftar belum tersimpan di browser ini.")
                   : "Daftar gagal dimuat. Coba sambungkan kembali ke penyimpanan."}
-                onRetry={() => { void refresh(); void refreshUsers(); }}
+                onRetry={() => { void refresh(); void refreshClients(); void refreshUsers(); }}
               />
             )}
             {actionError && <StatusBanner kind="alert" message={actionError} />}
@@ -401,6 +433,15 @@ export function Dashboard() {
                       onClear={() => selectFilter("all")}
                     />
                   )}
+                  {clientFilter !== "all" && (
+                    <FilterPill
+                      className="filter-pill-client"
+                      label={clientFilterLabel}
+                      icon={<Building2 size={13} aria-hidden="true" />}
+                      ariaLabel={`Hapus filter client ${clientFilterLabel}`}
+                      onClear={() => setClientFilter("all")}
+                    />
+                  )}
                   {userFilter !== "all" && (
                     <FilterPill
                       className="filter-pill-user"
@@ -421,6 +462,39 @@ export function Dashboard() {
                   )}
 
                   <DateRangePicker value={dateFilter} onChange={setDateFilter} view={view} today={today} />
+
+                  <DropdownMenu modal={false}>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm" aria-label={`${clientFilterLabel} — filter client`} className="sort-button">
+                        <Building2 aria-hidden="true" /><span className="user-filter-text">{clientFilterLabel}</span><ChevronDown className="sort-caret" aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="user-menu-content">
+                      <DropdownMenuLabel className="menu-label">Filter client</DropdownMenuLabel>
+                      <DropdownMenuRadioGroup value={clientFilter} onValueChange={(value) => setClientFilter(value)}>
+                        <DropdownMenuRadioItem value="all">
+                          Semua client<DropdownMenuItemIndicator className="menu-indicator"><Check size={15} /></DropdownMenuItemIndicator>
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem value="unassigned">
+                          Tanpa client<DropdownMenuItemIndicator className="menu-indicator"><Check size={15} /></DropdownMenuItemIndicator>
+                        </DropdownMenuRadioItem>
+                        {clientList.length > 0 && <DropdownMenuSeparator className="menu-separator" />}
+                        {clientList.map((client) => (
+                          <DropdownMenuRadioItem key={client.id} value={client.id}>
+                            <Building2 size={14} className="menu-status-icon" aria-hidden="true" />
+                            <span className="menu-user-name">{client.name}</span>
+                            <DropdownMenuItemIndicator className="menu-indicator"><Check size={15} /></DropdownMenuItemIndicator>
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                      <DropdownMenuSeparator className="menu-separator" />
+                      <DropdownMenuItem asChild>
+                        <Link href="/clients" className="menu-manage-link">
+                          <Building2 size={15} aria-hidden="true" />Kelola Master Client
+                        </Link>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
 
                   <DropdownMenu modal={false}>
                     <DropdownMenuTrigger asChild>
@@ -484,7 +558,9 @@ export function Dashboard() {
                   work={visible}
                   mode={timelineMode}
                   today={today}
+                  busy={busy}
                   dateRange={hasDateFilter ? activeDateRange : undefined}
+                  onFeatureStatus={(item, featureId, status) => void updateFeatureStatus(item, featureId, status)}
                   onOpen={openEditor}
                 />
               ) : hasVisibleContent && view === "kanban" ? (
@@ -495,6 +571,7 @@ export function Dashboard() {
                   busy={busy}
                   today={today}
                   onStatus={(item, status) => void updateStatus(item, status)}
+                  onFeatureStatus={(item, featureId, status) => void updateFeatureStatus(item, featureId, status)}
                   onToggleAssignee={(item, userId) => void toggleAssignee(item, userId)}
                   onAddInStatus={(status, trigger) => openEditor(undefined, trigger, status)}
                   onEdit={(item, trigger) => openEditor(item, trigger)}
@@ -519,6 +596,7 @@ export function Dashboard() {
                         <WorkRow key={item.id} item={item} users={userList} busy={busy}
                           overdue={!!today && item.status !== "done" && item.status !== "canceled" && !!item.dueDate && item.dueDate < localDateKey(today)}
                           onStatus={(status) => void updateStatus(item, status)}
+                          onFeatureStatus={(featureId, status) => void updateFeatureStatus(item, featureId, status)}
                           onToggleAssignee={(userId) => void toggleAssignee(item, userId)}
                           onEdit={(trigger) => openEditor(item, trigger)}
                           onDelete={(trigger) => { returnFocus.current = trigger; setDeleting(item); }} />
@@ -553,7 +631,7 @@ export function Dashboard() {
                       : `${visible.length} dari ${list.length} pekerjaan`)
                     : "—"}
                 </span>
-                {!hasFilters && <span className="footer-filter">Semua status, user & periode</span>}
+                {!hasFilters && <span className="footer-filter">Semua status, client, user & periode</span>}
               </div>
             </div>
           </section>
@@ -564,6 +642,7 @@ export function Dashboard() {
         <WorkEditor
           work={editor.work ? (list.find((item) => item.id === editor.work!.id) ?? editor.work) : undefined}
           initialStatus={editor.initialStatus}
+          clients={clientList}
           users={userList}
           readOnly={!ready}
           saving={saving}
@@ -578,10 +657,15 @@ export function Dashboard() {
           onSave={async (input) => {
             setActionError("");
             await mutate(editor.work ? "PUT" : "POST", editor.work?.id ?? null, input);
+            void refreshClients();
             void refreshUsers();
             if (!editor.work) {
               setQuery("");
               if (filter !== "all" && filter !== input.status) selectFilter(input.status);
+              if (clientFilter === "unassigned" && input.clientId) setClientFilter("all");
+              if (clientFilter !== "all" && clientFilter !== "unassigned" && input.clientId !== clientFilter) {
+                setClientFilter("all");
+              }
               if (userFilter === "unassigned" && (input.assigneeIds?.length ?? 0) > 0) setUserFilter("all");
               if (userFilter !== "all" && userFilter !== "unassigned" && !(input.assigneeIds ?? []).includes(userFilter)) {
                 setUserFilter("all");
@@ -605,6 +689,7 @@ export function Dashboard() {
           }}
           onDelete={async () => {
             await mutate("DELETE", deleting.id);
+            void refreshClients();
             void refreshUsers();
           }}
         />
@@ -615,45 +700,66 @@ export function Dashboard() {
   );
 }
 
-function WorkRow({ item, users, busy, overdue, onStatus, onToggleAssignee, onEdit, onDelete }: {
+function WorkRow({ item, users, busy, overdue, onStatus, onFeatureStatus, onToggleAssignee, onEdit, onDelete }: {
   item: Work;
   users: UserSummary[];
   busy: boolean;
   overdue: boolean;
   onStatus: (status: Status) => void;
+  onFeatureStatus: (featureId: string, status: Status) => void;
   onToggleAssignee: (userId: string) => void;
   onEdit: (trigger: HTMLElement) => void;
   onDelete: (trigger: HTMLElement) => void;
 }) {
   const StatusIcon = statusIcons[item.status];
   const menuButton = useRef<HTMLButtonElement>(null);
+  const [featuresOpen, setFeaturesOpen] = useState(false);
   const done = item.status === "done";
+  const features = item.features ?? [];
   const featureProgress = workFeatureProgressOf(item);
   const statusLocked = featureProgress !== null;
   const assignees = item.assignees ?? [];
   const assigneeIds = new Set(assignees.map((user) => user.id));
+  const detailId = `work-features-${item.id}`;
 
   return (
-    <TableRow>
-      <TableCell className="completion-cell">
-        <Checkbox
-          className="completion-button"
-          aria-label={statusLocked
-            ? `Status otomatis dari fitur untuk ${item.title}`
-            : `Status selesai untuk ${item.title}`}
-          title={statusLocked ? "Otomatis dari fitur — ubah melalui detail pekerjaan" : undefined}
-          checked={done}
-          disabled={busy || statusLocked}
-          onCheckedChange={(checked) => { if (!statusLocked) onStatus(checked ? "done" : "todo"); }}
-        />
-      </TableCell>
-      <TableCell className="work-name">
-        <Button variant="unstyled" size="none" className="work-link" title={item.title} onClick={(event) => onEdit(event.currentTarget)}>
-          {item.title}
-        </Button>
-        {item.notes && <span className="work-notes" title={item.notes}>{item.notes}</span>}
-        {featureProgress && <FeatureProgressMeter progress={featureProgress} compact />}
-      </TableCell>
+    <Fragment>
+      <TableRow className={featuresOpen && featureProgress ? "has-open-details" : undefined}>
+        <TableCell className="completion-cell">
+          <Checkbox
+            className="completion-button"
+            aria-label={statusLocked
+              ? `Status otomatis dari fitur untuk ${item.title}`
+              : `Status selesai untuk ${item.title}`}
+            title={statusLocked ? "Otomatis dari fitur — ubah melalui detail fitur" : undefined}
+            checked={done}
+            disabled={busy || statusLocked}
+            onCheckedChange={(checked) => { if (!statusLocked) onStatus(checked ? "done" : "todo"); }}
+          />
+        </TableCell>
+        <TableCell className="work-name">
+          <div className="work-title-row">
+            <Button variant="unstyled" size="none" className="work-link" title={item.title} onClick={(event) => onEdit(event.currentTarget)}>
+              {item.title}
+            </Button>
+            {item.client && (
+              <Badge className="client-badge" title={`Client: ${item.client.name}`}>
+                <Building2 size={11} aria-hidden="true" />
+                <span>{item.client.name}</span>
+              </Badge>
+            )}
+          </div>
+          {item.notes && <span className="work-notes" title={item.notes}>{item.notes}</span>}
+          {featureProgress && (
+            <FeatureProgressMeter
+              progress={featureProgress}
+              compact
+              expanded={featuresOpen}
+              controlsId={detailId}
+              onToggle={() => setFeaturesOpen((open) => !open)}
+            />
+          )}
+        </TableCell>
       <TableCell className="assignee-cell">
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
@@ -771,5 +877,19 @@ function WorkRow({ item, users, busy, overdue, onStatus, onToggleAssignee, onEdi
         </DropdownMenu>
       </TableCell>
     </TableRow>
+    {featuresOpen && featureProgress && features.length > 0 && (
+      <TableRow className="feature-detail-row">
+        <TableCell colSpan={6} className="feature-detail-cell">
+          <FeatureDetailsList
+            id={detailId}
+            features={features}
+            progress={featureProgress}
+            busy={busy}
+            onFeatureStatus={onFeatureStatus}
+          />
+        </TableCell>
+      </TableRow>
+    )}
+    </Fragment>
   );
 }

@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, CalendarDays, Plus, RotateCw, Users } from "lucide-react";
+import { ArrowRight, Building2, CalendarDays, Plus, RotateCw, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FeatureProgressMeter } from "@/components/feature-progress";
+import { FeatureDetailsList, FeatureProgressMeter } from "@/components/feature-progress";
 import { UserChipList } from "@/components/user-chips";
 import { dateKeyInRange, type ResolvedDateRange } from "@/lib/date-filter";
-import { activityKindOf, localDateKey, statusLabels, workFeatureProgressOf, type Work, type WorkActivity } from "@/lib/work";
+import { activityKindOf, localDateKey, statusLabels, workFeatureProgressOf, type Status, type Work, type WorkActivity } from "@/lib/work";
 
 export type TimelineMode = "compact" | "card";
 const TIMELINE_PAGE_SIZE = 30;
@@ -93,19 +93,26 @@ function EventPayload({ activity }: { activity?: WorkActivity }) {
   );
 }
 
-export function WorkTimeline({ work, mode, today, dateRange, onOpen }: {
+export function WorkTimeline({ work, mode, today, busy = false, dateRange, onFeatureStatus, onOpen }: {
   work: Work[];
   mode: TimelineMode;
   today?: Date;
+  busy?: boolean;
   dateRange?: ResolvedDateRange;
+  onFeatureStatus?: (work: Work, featureId: string, status: Status) => void;
   onOpen: (work: Work, trigger: HTMLElement) => void;
 }) {
   const [limit, setLimit] = useState(TIMELINE_PAGE_SIZE);
+  const [expandedCards, setExpandedCards] = useState<Record<string, boolean>>({});
   const workSignature = `${work.length}:${work[0]?.id ?? ""}:${mode}:${dateRange?.from ?? ""}:${dateRange?.to ?? ""}`;
 
   useEffect(() => {
     setLimit(TIMELINE_PAGE_SIZE);
   }, [workSignature]);
+
+  function toggleCardFeatures(key: string) {
+    setExpandedCards((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
 
   const entries = collectTimelineEntries(work, dateRange);
   const visibleEntries = entries.slice(0, limit);
@@ -158,11 +165,44 @@ export function WorkTimeline({ work, mode, today, dateRange, onOpen }: {
                         <EventPayload activity={activity} />
                       </div>
 
+                      {work.client && (
+                        <Badge className="client-badge" title={`Client: ${work.client.name}`}>
+                          <Building2 size={11} aria-hidden="true" />
+                          <span>{work.client.name}</span>
+                        </Badge>
+                      )}
+
                       {work.notes && <p className="timeline-card-notes">{work.notes}</p>}
 
                       {(() => {
                         const featureProgress = workFeatureProgressOf(work);
-                        return featureProgress ? <FeatureProgressMeter progress={featureProgress} compact /> : null;
+                        const features = work.features ?? [];
+                        if (!featureProgress) return null;
+                        const expanded = Boolean(expandedCards[key]);
+                        const detailId = `timeline-features-${key}`;
+                        return (
+                          <div className="feature-meter-group">
+                            <FeatureProgressMeter
+                              progress={featureProgress}
+                              compact
+                              expanded={expanded}
+                              controlsId={detailId}
+                              onToggle={() => toggleCardFeatures(key)}
+                            />
+                            {expanded && features.length > 0 && (
+                              <FeatureDetailsList
+                                id={detailId}
+                                features={features}
+                                progress={featureProgress}
+                                busy={busy}
+                                compact
+                                onFeatureStatus={onFeatureStatus
+                                  ? (featureId, status) => onFeatureStatus(work, featureId, status)
+                                  : undefined}
+                              />
+                            )}
+                          </div>
+                        );
                       })()}
 
                       <div className="timeline-card-footer">

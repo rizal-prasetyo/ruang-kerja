@@ -176,7 +176,7 @@ test("migrates v0 database, manages master users, multi-assignees, and activity 
   createLegacyDatabase(path);
 
   try {
-    await t.test("v0 -> v3 migration, users CRUD, assignees history, delete guard", async (t) => {
+    await t.test("v0 -> v4 migration, users CRUD, assignees history, delete guard", async (t) => {
       const base = await startServer(path, t);
       const workUrl = `${base}/api/work`;
       const usersUrl = `${base}/api/users`;
@@ -188,6 +188,8 @@ test("migrates v0 database, manages master users, multi-assignees, and activity 
         notes: "Catatan sebelumnya",
         status: "doing",
         dueDate: "2024-02-28",
+        clientId: null,
+        client: null,
         createdAt: "2024-02-24T10:00:00.000Z",
         updatedAt: "2024-02-25T11:00:00.000Z",
         assignees: [],
@@ -290,8 +292,9 @@ test("migrates v0 database, manages master users, multi-assignees, and activity 
 
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 3);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 4);
       assert.equal(db.prepare("SELECT count(*) AS total FROM users").get().total, 0);
+      assert.equal(db.prepare("SELECT count(*) AS total FROM clients").get().total, 0);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_activity").get().total, 0);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature").get().total, 0);
     } finally {
@@ -432,8 +435,82 @@ test("migrates v2 database to v3 and auto-syncs project progress and status from
 
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 3);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 4);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature").get().total, 0);
+    } finally {
+      db.close();
+    }
+  } finally {
+    for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });
+    rmdirSync(dir);
+  }
+});
+
+test("manages master clients, assignment on work, rename sync, and delete guard", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ruangkerja-clients-test-"));
+  const path = join(dir, "work.sqlite");
+
+  try {
+    await t.test("clients CRUD, duplicate 409, work clientId, delete guard 409, /clients page", async (t) => {
+      const base = await startServer(path, t);
+      const workUrl = `${base}/api/work`;
+      const clientsUrl = `${base}/api/clients`;
+
+      // Validation & CRUD
+      await write(clientsUrl, "POST", { name: "   " }, 400);
+      const acme = await write(clientsUrl, "POST", { name: "PT Acme Nusantara" }, 201);
+      const spare = await write(clientsUrl, "POST", { name: "Client Cadangan" }, 201);
+      assert.equal(acme.canDelete, true);
+      assert.equal(acme.workCount, 0);
+      await write(clientsUrl, "POST", { name: "pt acme nusantara" }, 409);
+
+      // Delete unused client succeeds
+      assert.equal((await fetch(`${clientsUrl}/${spare.id}`, { method: "DELETE" })).status, 204);
+
+      // Create work with clientId
+      const proj = await write(workUrl, "POST", {
+        title: "Redesain Website Corporate",
+        status: "done",
+        clientId: acme.id,
+      }, 201);
+      assert.equal(proj.clientId, acme.id);
+      assert.equal(proj.client.name, "PT Acme Nusantara");
+
+      // PUT without clientId preserves existing client
+      const edited = await write(`${workUrl}/${proj.id}`, "PUT", {
+        title: "Redesain Website Final",
+        notes: "",
+        dueDate: null,
+        status: "canceled",
+      });
+      assert.equal(edited.clientId, acme.id);
+
+      // Cannot delete client still used on canceled/done work
+      const list1 = await (await fetch(clientsUrl)).json();
+      assert.equal(list1[0].workCount, 1);
+      assert.equal(list1[0].canDelete, false);
+      assert.equal((await fetch(`${clientsUrl}/${acme.id}`, { method: "DELETE" })).status, 409);
+
+      // Rename client immediately reflects on work
+      await write(`${clientsUrl}/${acme.id}`, "PUT", { name: "PT Acme Digital" });
+      const [afterRename] = await (await fetch(workUrl)).json();
+      assert.equal(afterRename.client.name, "PT Acme Digital");
+
+      // Detach client via PATCH -> unlocks deletion
+      const detached = await write(`${workUrl}/${proj.id}`, "PATCH", { clientId: null });
+      assert.equal(detached.clientId, null);
+      assert.equal(detached.client, null);
+      assert.equal((await fetch(`${clientsUrl}/${acme.id}`, { method: "DELETE" })).status, 204);
+
+      // Verify /clients responds 200 HTML
+      const clientsPage = await fetch(`${base}/clients`);
+      assert.equal(clientsPage.status, 200);
+    });
+
+    const db = new DatabaseSync(path, { readOnly: true });
+    try {
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 4);
+      assert.equal(db.prepare("SELECT count(*) AS total FROM clients").get().total, 0);
     } finally {
       db.close();
     }

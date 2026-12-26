@@ -14,7 +14,7 @@ import {
   DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { UserAvatar, UserChipList } from "@/components/user-chips";
-import { localDateKey, statusLabels, statuses, workFeatureProgressOf, type Status, type UserSummary, type Work } from "@/lib/work";
+import { localDateKey, statusLabels, statuses, workFeatureProgressOf, type Status, type UserSummary, type Work, type WorkFeature } from "@/lib/work";
 
 const statusIcons = { todo: Circle, doing: CirclePlay, pending: CirclePause, done: CircleCheck, canceled: CircleX };
 const MOBILE_COLUMN_PREVIEW = 5;
@@ -28,6 +28,7 @@ export function WorkKanban({
   today,
   onStatus,
   onFeatureStatus,
+  onOpenAttachments,
   onToggleAssignee,
   onAddInStatus,
   onEdit,
@@ -41,6 +42,7 @@ export function WorkKanban({
   today?: Date;
   onStatus: (item: Work, status: Status) => void;
   onFeatureStatus: (item: Work, featureId: string, status: Status) => void;
+  onOpenAttachments?: (item: Work, feature: WorkFeature) => void;
   onToggleAssignee: (item: Work, userId: string) => void;
   onAddInStatus: (status: Status, trigger: HTMLElement) => void;
   onEdit: (item: Work, trigger: HTMLElement) => void;
@@ -202,6 +204,7 @@ export function WorkKanban({
                             onDragEnd={handleDragEnd}
                             onStatus={(next) => onStatus(item, next)}
                             onFeatureStatus={(featureId, next) => onFeatureStatus(item, featureId, next)}
+                            onOpenAttachments={onOpenAttachments ? (feature) => onOpenAttachments(item, feature) : undefined}
                             onToggleAssignee={(userId) => onToggleAssignee(item, userId)}
                             onEdit={(trigger) => onEdit(item, trigger)}
                             onDelete={(trigger) => onDelete(item, trigger)}
@@ -244,6 +247,7 @@ function KanbanCard({
   onDragEnd,
   onStatus,
   onFeatureStatus,
+  onOpenAttachments,
   onToggleAssignee,
   onEdit,
   onDelete,
@@ -257,6 +261,7 @@ function KanbanCard({
   onDragEnd: () => void;
   onStatus: (status: Status) => void;
   onFeatureStatus: (featureId: string, status: Status) => void;
+  onOpenAttachments?: (feature: WorkFeature) => void;
   onToggleAssignee: (userId: string) => void;
   onEdit: (trigger: HTMLElement) => void;
   onDelete: (trigger: HTMLElement) => void;
@@ -378,6 +383,7 @@ function KanbanCard({
               busy={busy}
               compact
               onFeatureStatus={onFeatureStatus}
+              onOpenAttachments={onOpenAttachments}
             />
           )}
         </div>

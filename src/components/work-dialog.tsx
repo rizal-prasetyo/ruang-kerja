@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import {
-  Building2, Check, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, Layers, Lock, Plus, Trash2, X,
+  Building2, CalendarDays, Check, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, Layers, Lock, Paperclip, Plus, Trash2, X,
 } from "lucide-react";
+import { FeatureAttachmentsSection } from "@/components/feature-attachments";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,6 +17,7 @@ import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/user-chips";
+import { formatShortDate } from "@/lib/date-filter";
 import {
   deriveWorkProgress,
   isStatus,
@@ -39,6 +41,8 @@ type DraftFeature = {
   title: string;
   notes: string;
   status: Status;
+  startDate: string | null;
+  dueDate: string | null;
 };
 
 const NO_CLIENT = "__none__";
@@ -58,6 +62,8 @@ type EditorProps = {
     featureId: string | null,
     body?: WorkFeatureInput | WorkFeaturePatch,
   ) => Promise<Work | undefined>;
+  onUploadAttachment: (workId: string, featureId: string, file: File) => Promise<void>;
+  onDeleteAttachment: (workId: string, featureId: string, attachmentId: string) => Promise<void>;
   returnFocus: RefObject<HTMLElement | null>;
 };
 
@@ -71,6 +77,8 @@ export function WorkEditor({
   onClose,
   onSave,
   onFeatureMutate,
+  onUploadAttachment,
+  onDeleteAttachment,
   returnFocus,
 }: EditorProps) {
   const [error, setError] = useState("");
@@ -84,11 +92,16 @@ export function WorkEditor({
   const [newFeatureTitle, setNewFeatureTitle] = useState("");
   const [newFeatureNotes, setNewFeatureNotes] = useState("");
   const [newFeatureStatus, setNewFeatureStatus] = useState<Status>("todo");
-  const [showNewNotes, setShowNewNotes] = useState(false);
+  const [newFeatureStartDate, setNewFeatureStartDate] = useState<string | null>(null);
+  const [newFeatureDueDate, setNewFeatureDueDate] = useState<string | null>(null);
+  const [showNewDetails, setShowNewDetails] = useState(false);
   const [featureError, setFeatureError] = useState("");
   const [editingFeatureId, setEditingFeatureId] = useState<string | null>(null);
   const [editFeatureTitle, setEditFeatureTitle] = useState("");
   const [editFeatureNotes, setEditFeatureNotes] = useState("");
+  const [editFeatureStartDate, setEditFeatureStartDate] = useState<string | null>(null);
+  const [editFeatureDueDate, setEditFeatureDueDate] = useState<string | null>(null);
+  const [openAttachmentIds, setOpenAttachmentIds] = useState<Set<string>>(() => new Set());
 
   const titleInput = useRef<HTMLInputElement>(null);
   const newFeatureInput = useRef<HTMLInputElement>(null);
@@ -124,6 +137,10 @@ export function WorkEditor({
       setFeatureError(`Catatan fitur maksimal ${workLimits.featureNotes} karakter.`);
       return;
     }
+    if (newFeatureStartDate && newFeatureDueDate && newFeatureStartDate > newFeatureDueDate) {
+      setFeatureError("Tanggal mulai fitur tidak boleh lebih besar dari tenggat fitur.");
+      return;
+    }
     setFeatureError("");
 
     if (!work) {
@@ -134,12 +151,16 @@ export function WorkEditor({
           title: cleanedTitle,
           notes: cleanedNotes,
           status: newFeatureStatus,
+          startDate: newFeatureStartDate,
+          dueDate: newFeatureDueDate,
         },
       ]);
       setNewFeatureTitle("");
       setNewFeatureNotes("");
       setNewFeatureStatus("todo");
-      setShowNewNotes(false);
+      setNewFeatureStartDate(null);
+      setNewFeatureDueDate(null);
+      setShowNewDetails(false);
       newFeatureInput.current?.focus();
       return;
     }
@@ -149,18 +170,31 @@ export function WorkEditor({
         title: cleanedTitle,
         notes: cleanedNotes,
         status: newFeatureStatus,
+        startDate: newFeatureStartDate,
+        dueDate: newFeatureDueDate,
       });
       if (updated) {
         setManualStatus(updated.status);
         setNewFeatureTitle("");
         setNewFeatureNotes("");
         setNewFeatureStatus("todo");
-        setShowNewNotes(false);
+        setNewFeatureStartDate(null);
+        setNewFeatureDueDate(null);
+        setShowNewDetails(false);
         newFeatureInput.current?.focus();
       }
     } catch (err) {
       setFeatureError(err instanceof Error ? err.message : "Fitur gagal ditambahkan. Coba lagi.");
     }
+  }
+
+  function toggleAttachments(featureId: string) {
+    setOpenAttachmentIds((current) => {
+      const next = new Set(current);
+      if (next.has(featureId)) next.delete(featureId);
+      else next.add(featureId);
+      return next;
+    });
   }
 
   async function handleFeatureStatus(featureId: string, nextStatus: Status) {
@@ -183,6 +217,8 @@ export function WorkEditor({
     setEditingFeatureId(id);
     setEditFeatureTitle(item.title);
     setEditFeatureNotes(item.notes);
+    setEditFeatureStartDate(item.startDate ?? null);
+    setEditFeatureDueDate(item.dueDate ?? null);
     setFeatureError("");
   }
 
@@ -194,16 +230,29 @@ export function WorkEditor({
       setFeatureError("Judul fitur wajib diisi.");
       return;
     }
+    if (editFeatureStartDate && editFeatureDueDate && editFeatureStartDate > editFeatureDueDate) {
+      setFeatureError("Tanggal mulai fitur tidak boleh lebih besar dari tenggat fitur.");
+      return;
+    }
     setFeatureError("");
     if (!work) {
       setDrafts((current) =>
-        current.map((item) => (item.tempId === featureId ? { ...item, title: cleanedTitle, notes: cleanedNotes } : item)),
+        current.map((item) => (
+          item.tempId === featureId
+            ? { ...item, title: cleanedTitle, notes: cleanedNotes, startDate: editFeatureStartDate, dueDate: editFeatureDueDate }
+            : item
+        )),
       );
       setEditingFeatureId(null);
       return;
     }
     try {
-      await onFeatureMutate("PATCH", work.id, featureId, { title: cleanedTitle, notes: cleanedNotes });
+      await onFeatureMutate("PATCH", work.id, featureId, {
+        title: cleanedTitle,
+        notes: cleanedNotes,
+        startDate: editFeatureStartDate,
+        dueDate: editFeatureDueDate,
+      });
       setEditingFeatureId(null);
     } catch (err) {
       setFeatureError(err instanceof Error ? err.message : "Fitur gagal diperbarui.");
@@ -249,7 +298,15 @@ export function WorkEditor({
         clientId,
         assigneeIds: selectedIds,
         ...(!work && drafts.length > 0
-          ? { features: drafts.map(({ title: fTitle, notes, status }) => ({ title: fTitle, notes, status })) }
+          ? {
+              features: drafts.map(({ title: fTitle, notes, status, startDate: fStart, dueDate: fDue }) => ({
+                title: fTitle,
+                notes,
+                status,
+                startDate: fStart,
+                dueDate: fDue,
+              })),
+            }
           : {}),
       });
       onClose();
@@ -460,12 +517,24 @@ export function WorkEditor({
               {featureItems.length > 0 && (
                 <ul className="features-list">
                   {featureItems.map((item) => {
-                    const id = "id" in item ? item.id : item.tempId;
+                    const isSaved = "id" in item;
+                    const id = isSaved ? item.id : item.tempId;
                     const Icon = statusIcons[item.status];
                     const isEditing = editingFeatureId === id;
+                    const attCount = isSaved ? (item.attachments?.length ?? 0) : 0;
+                    const attOpen = isSaved && openAttachmentIds.has(id);
+                    const dateLabel = item.startDate && item.dueDate
+                      ? (item.startDate === item.dueDate
+                          ? formatShortDate(item.startDate)
+                          : `${formatShortDate(item.startDate)} – ${formatShortDate(item.dueDate)}`)
+                      : item.startDate
+                        ? `Mulai ${formatShortDate(item.startDate)}`
+                        : item.dueDate
+                          ? `Tenggat ${formatShortDate(item.dueDate)}`
+                          : null;
 
                     return (
-                      <li key={id} className={`feature-row${isEditing ? " is-editing" : ""}`}>
+                      <li key={id} className={`feature-row${isEditing ? " is-editing" : ""}${attOpen ? " has-attachments-open" : ""}`}>
                         {isEditing ? (
                           <div className="feature-edit-form">
                             <Input
@@ -484,6 +553,26 @@ export function WorkEditor({
                               placeholder="Catatan singkat (opsional)"
                               disabled={saving || readOnly}
                             />
+                            <div className="feature-date-grid">
+                              <div className="feature-date-field">
+                                <Label>Mulai <small>Opsional</small></Label>
+                                <DatePicker
+                                  value={editFeatureStartDate}
+                                  onChange={setEditFeatureStartDate}
+                                  disabled={saving || readOnly}
+                                  placeholder="Tgl mulai"
+                                />
+                              </div>
+                              <div className="feature-date-field">
+                                <Label>Tenggat <small>Opsional</small></Label>
+                                <DatePicker
+                                  value={editFeatureDueDate}
+                                  onChange={setEditFeatureDueDate}
+                                  disabled={saving || readOnly}
+                                  placeholder="Tgl tenggat"
+                                />
+                              </div>
+                            </div>
                             <div className="feature-edit-actions">
                               <Button size="sm" variant="outline" onClick={() => setEditingFeatureId(null)} disabled={saving}>
                                 Batal
@@ -495,66 +584,102 @@ export function WorkEditor({
                           </div>
                         ) : (
                           <>
-                            <div className="feature-row-info">
-                              <span className="feature-row-title">{item.title}</span>
-                              {item.notes && <span className="feature-row-notes">{item.notes}</span>}
-                            </div>
-                            <div className="feature-row-controls">
-                              <Select
-                                value={item.status}
-                                onValueChange={(value) => { if (isStatus(value)) void handleFeatureStatus(id, value); }}
-                                disabled={readOnly || saving}
-                              >
-                                <SelectTrigger
-                                  className={`feature-status-trigger tone-${item.status}`}
-                                  aria-label={`Status fitur ${item.title}: ${statusLabels[item.status]}`}
-                                >
-                                  <SelectValue>
-                                    <span className="ui-select-status">
-                                      <Icon size={13} className="menu-status-icon" aria-hidden="true" />
-                                      <span>{statusLabels[item.status]}</span>
+                            <div className="feature-row-main">
+                              <div className="feature-row-info">
+                                <span className="feature-row-title">{item.title}</span>
+                                {item.notes && <span className="feature-row-notes">{item.notes}</span>}
+                                <div className="feature-row-meta">
+                                  {dateLabel && (
+                                    <span className="feature-row-date">
+                                      <CalendarDays size={11} aria-hidden="true" />
+                                      <span>{dateLabel}</span>
                                     </span>
-                                  </SelectValue>
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {statuses.map((itemStatus) => {
-                                    const OptionIcon = statusIcons[itemStatus];
-                                    return (
-                                      <SelectItem key={itemStatus} value={itemStatus} className={`tone-${itemStatus}`}>
-                                        <span className="ui-select-status">
-                                          <OptionIcon size={14} className="menu-status-icon" aria-hidden="true" />
-                                          <span>{statusLabels[itemStatus]}</span>
-                                        </span>
-                                      </SelectItem>
-                                    );
-                                  })}
-                                </SelectContent>
-                              </Select>
-                              {!readOnly && (
-                                <div className="feature-row-actions">
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="feature-icon-btn"
-                                    disabled={saving}
-                                    aria-label={`Edit fitur ${item.title}`}
-                                    onClick={() => startEditFeature(item)}
-                                  >
-                                    <FilePen size={14} aria-hidden="true" />
-                                  </Button>
-                                  <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    className="feature-icon-btn feature-delete-btn"
-                                    disabled={saving}
-                                    aria-label={`Hapus fitur ${item.title}`}
-                                    onClick={() => void handleDeleteFeature(id)}
-                                  >
-                                    <Trash2 size={14} aria-hidden="true" />
-                                  </Button>
+                                  )}
+                                  {isSaved && work ? (
+                                    <Button
+                                      variant="unstyled"
+                                      size="none"
+                                      className={`feature-att-toggle${attOpen ? " is-open" : ""}`}
+                                      aria-expanded={attOpen}
+                                      onClick={() => toggleAttachments(id)}
+                                    >
+                                      <Paperclip size={11} aria-hidden="true" />
+                                      <span>{attCount > 0 ? `${attCount} berkas` : "Berkas rujukan"}</span>
+                                    </Button>
+                                  ) : (
+                                    <span className="feature-row-date is-muted">Simpan pekerjaan untuk unggah berkas</span>
+                                  )}
                                 </div>
-                              )}
+                              </div>
+                              <div className="feature-row-controls">
+                                <Select
+                                  value={item.status}
+                                  onValueChange={(value) => { if (isStatus(value)) void handleFeatureStatus(id, value); }}
+                                  disabled={readOnly || saving}
+                                >
+                                  <SelectTrigger
+                                    className={`feature-status-trigger tone-${item.status}`}
+                                    aria-label={`Status fitur ${item.title}: ${statusLabels[item.status]}`}
+                                  >
+                                    <SelectValue>
+                                      <span className="ui-select-status">
+                                        <Icon size={13} className="menu-status-icon" aria-hidden="true" />
+                                        <span>{statusLabels[item.status]}</span>
+                                      </span>
+                                    </SelectValue>
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {statuses.map((itemStatus) => {
+                                      const OptionIcon = statusIcons[itemStatus];
+                                      return (
+                                        <SelectItem key={itemStatus} value={itemStatus} className={`tone-${itemStatus}`}>
+                                          <span className="ui-select-status">
+                                            <OptionIcon size={14} className="menu-status-icon" aria-hidden="true" />
+                                            <span>{statusLabels[itemStatus]}</span>
+                                          </span>
+                                        </SelectItem>
+                                      );
+                                    })}
+                                  </SelectContent>
+                                </Select>
+                                {!readOnly && (
+                                  <div className="feature-row-actions">
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="feature-icon-btn"
+                                      disabled={saving}
+                                      aria-label={`Edit fitur ${item.title}`}
+                                      onClick={() => startEditFeature(item)}
+                                    >
+                                      <FilePen size={14} aria-hidden="true" />
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="feature-icon-btn feature-delete-btn"
+                                      disabled={saving}
+                                      aria-label={`Hapus fitur ${item.title}`}
+                                      onClick={() => void handleDeleteFeature(id)}
+                                    >
+                                      <Trash2 size={14} aria-hidden="true" />
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
                             </div>
+
+                            {attOpen && work && (
+                              <FeatureAttachmentsSection
+                                workId={work.id}
+                                feature={item}
+                                readOnly={readOnly}
+                                saving={saving}
+                                compact
+                                onUpload={onUploadAttachment}
+                                onDelete={onDeleteAttachment}
+                              />
+                            )}
                           </>
                         )}
                       </li>
@@ -625,34 +750,61 @@ export function WorkEditor({
                     </Button>
                   </div>
 
-                  {showNewNotes ? (
-                    <div className="feature-new-notes">
-                      <Input
-                        aria-label="Catatan fitur baru"
-                        placeholder="Catatan singkat fitur (opsional)"
-                        value={newFeatureNotes}
-                        onChange={(event) => setNewFeatureNotes(event.target.value)}
-                        maxLength={workLimits.featureNotes}
-                        disabled={saving}
-                      />
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="feature-icon-btn"
-                        aria-label="Sembunyikan catatan fitur baru"
-                        onClick={() => { setShowNewNotes(false); setNewFeatureNotes(""); }}
-                      >
-                        <X size={14} aria-hidden="true" />
-                      </Button>
+                  {showNewDetails ? (
+                    <div className="feature-new-extra">
+                      <div className="feature-new-notes">
+                        <Input
+                          aria-label="Catatan fitur baru"
+                          placeholder="Catatan singkat fitur (opsional)"
+                          value={newFeatureNotes}
+                          onChange={(event) => setNewFeatureNotes(event.target.value)}
+                          maxLength={workLimits.featureNotes}
+                          disabled={saving}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="feature-icon-btn"
+                          aria-label="Sembunyikan detail fitur baru"
+                          onClick={() => {
+                            setShowNewDetails(false);
+                            setNewFeatureNotes("");
+                            setNewFeatureStartDate(null);
+                            setNewFeatureDueDate(null);
+                          }}
+                        >
+                          <X size={14} aria-hidden="true" />
+                        </Button>
+                      </div>
+                      <div className="feature-date-grid">
+                        <div className="feature-date-field">
+                          <Label>Mulai <small>Opsional</small></Label>
+                          <DatePicker
+                            value={newFeatureStartDate}
+                            onChange={setNewFeatureStartDate}
+                            disabled={saving}
+                            placeholder="Tgl mulai"
+                          />
+                        </div>
+                        <div className="feature-date-field">
+                          <Label>Tenggat <small>Opsional</small></Label>
+                          <DatePicker
+                            value={newFeatureDueDate}
+                            onChange={setNewFeatureDueDate}
+                            disabled={saving}
+                            placeholder="Tgl tenggat"
+                          />
+                        </div>
+                      </div>
                     </div>
                   ) : (
                     <Button
                       variant="unstyled"
                       size="none"
                       className="feature-notes-toggle"
-                      onClick={() => setShowNewNotes(true)}
+                      onClick={() => setShowNewDetails(true)}
                     >
-                      + Tambah catatan fitur
+                      + Tambah jadwal / catatan fitur
                     </Button>
                   )}
                 </div>

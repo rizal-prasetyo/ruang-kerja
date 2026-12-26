@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmdirSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -129,14 +129,18 @@ function createV2Database(path) {
   }
 }
 
-async function startServer(path, t) {
+async function startServer(path, t, uploadDir) {
   const listener = createServer().listen(0, "127.0.0.1");
   await once(listener, "listening");
   const { port } = listener.address();
   await new Promise((resolve) => listener.close(resolve));
 
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
-    env: { ...process.env, WORKLIST_DB_PATH: path },
+    env: {
+      ...process.env,
+      WORKLIST_DB_PATH: path,
+      ...(uploadDir ? { WORKLIST_UPLOAD_DIR: uploadDir } : {}),
+    },
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
   });
@@ -292,11 +296,12 @@ test("migrates v0 database, manages master users, multi-assignees, and activity 
 
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 4);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 5);
       assert.equal(db.prepare("SELECT count(*) AS total FROM users").get().total, 0);
       assert.equal(db.prepare("SELECT count(*) AS total FROM clients").get().total, 0);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_activity").get().total, 0);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature").get().total, 0);
+      assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature_attachment").get().total, 0);
     } finally {
       db.close();
     }
@@ -435,7 +440,7 @@ test("migrates v2 database to v3 and auto-syncs project progress and status from
 
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 4);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 5);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature").get().total, 0);
     } finally {
       db.close();
@@ -509,7 +514,7 @@ test("manages master clients, assignment on work, rename sync, and delete guard"
 
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 4);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 5);
       assert.equal(db.prepare("SELECT count(*) AS total FROM clients").get().total, 0);
     } finally {
       db.close();
@@ -517,5 +522,210 @@ test("manages master clients, assignment on work, rename sync, and delete guard"
   } finally {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });
     rmdirSync(dir);
+  }
+});
+
+function createV4Database(path) {
+  const db = new DatabaseSync(path);
+  try {
+    db.exec(`
+      CREATE TABLE clients (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE UNIQUE INDEX clients_name_unique ON clients(lower(name));
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 80),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE UNIQUE INDEX users_name_unique ON users(lower(name));
+      CREATE TABLE work (
+        id TEXT PRIMARY KEY NOT NULL,
+        title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 140),
+        notes TEXT NOT NULL CHECK (length(notes) <= 2000),
+        status TEXT NOT NULL CHECK (status IN ('todo', 'doing', 'pending', 'done', 'canceled')),
+        due_date TEXT,
+        client_id TEXT REFERENCES clients(id) ON DELETE RESTRICT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE work_feature (
+        id TEXT PRIMARY KEY NOT NULL,
+        work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+        title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 140),
+        notes TEXT NOT NULL DEFAULT '' CHECK (length(notes) <= 1000),
+        status TEXT NOT NULL CHECK (status IN ('todo', 'doing', 'pending', 'done', 'canceled')),
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE work_assignee (
+        work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        PRIMARY KEY (work_id, user_id)
+      ) STRICT;
+      CREATE TABLE work_activity (
+        id INTEGER PRIMARY KEY,
+        work_id TEXT NOT NULL REFERENCES work(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL CHECK (kind IN ('created', 'status', 'assignees')),
+        previous_status TEXT CHECK (previous_status IN ('todo', 'doing', 'pending', 'done', 'canceled')),
+        status TEXT CHECK (status IN ('todo', 'doing', 'pending', 'done', 'canceled')),
+        occurred_at TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE work_activity_user (
+        activity_id INTEGER NOT NULL REFERENCES work_activity(id) ON DELETE CASCADE,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        direction TEXT NOT NULL CHECK (direction IN ('previous', 'next')),
+        PRIMARY KEY (activity_id, direction, user_id)
+      ) STRICT;
+      CREATE TRIGGER work_created AFTER INSERT ON work
+      BEGIN
+        INSERT INTO work_activity (work_id, kind, status, occurred_at)
+        VALUES (NEW.id, 'created', NEW.status, NEW.created_at);
+      END;
+      CREATE TRIGGER work_status_changed AFTER UPDATE OF status ON work
+      WHEN OLD.status <> NEW.status
+      BEGIN
+        INSERT INTO work_activity (work_id, kind, previous_status, status, occurred_at)
+        VALUES (NEW.id, 'status', OLD.status, NEW.status, NEW.updated_at);
+      END;
+      INSERT INTO clients VALUES ('c1', 'PT Demo', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z');
+      INSERT INTO work VALUES (
+        'v4-proj', 'Aplikasi Mobile', 'Migrasi v4', 'doing', '2026-12-31', 'c1',
+        '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
+      );
+      INSERT INTO work_feature VALUES (
+        'v4-feat', 'v4-proj', 'Login biometrik', 'Face ID & fingerprint', 'doing', 0,
+        '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'
+      );
+      PRAGMA user_version = 4;
+    `);
+  } finally {
+    db.close();
+  }
+}
+
+async function uploadFile(url, fileName, content, mimeType, expectedStatus = 201) {
+  const form = new FormData();
+  form.append("file", new File([content], fileName, { type: mimeType }));
+  const response = await fetch(url, { method: "POST", body: form });
+  assert.equal(response.status, expectedStatus);
+  return response.json();
+}
+
+test("migrates v4 to v5, validates feature dates, and manages secure feature attachments with disk cleanup", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ruangkerja-v5-test-"));
+  const dbPath = join(dir, "work.sqlite");
+  const uploadDir = join(dir, "uploads");
+  createV4Database(dbPath);
+
+  try {
+    await t.test("v4 -> v5 migration, feature dates, attachments upload/preview/download/delete, cascade cleanup", async (t) => {
+      const base = await startServer(dbPath, t, uploadDir);
+      const workUrl = `${base}/api/work`;
+
+      // v4 data preserved with default null dates and empty attachments
+      const [proj] = await (await fetch(workUrl)).json();
+      assert.equal(proj.id, "v4-proj");
+      assert.equal(proj.client.name, "PT Demo");
+      assert.equal(proj.features.length, 1);
+      assert.equal(proj.features[0].id, "v4-feat");
+      assert.equal(proj.features[0].startDate, null);
+      assert.equal(proj.features[0].dueDate, null);
+      assert.deepEqual(proj.features[0].attachments, []);
+
+      const featUrl = `${workUrl}/${proj.id}/features`;
+      const f1Url = `${featUrl}/v4-feat`;
+
+      // Invalid feature dates rejected
+      await write(featUrl, "POST", { title: "Bad range", startDate: "2026-12-20", dueDate: "2026-12-10" }, 400);
+      await write(featUrl, "POST", { title: "Bad date", dueDate: "2026-02-31" }, 400);
+
+      // Update v4 feature with valid date range
+      let state = await write(f1Url, "PATCH", { startDate: "2026-12-10", dueDate: "2026-12-20" });
+      assert.equal(state.features[0].startDate, "2026-12-10");
+      assert.equal(state.features[0].dueDate, "2026-12-20");
+
+      // Patching startDate past existing dueDate rejected
+      await write(f1Url, "PATCH", { startDate: "2026-12-25" }, 400);
+
+      // Upload attachments to v4-feat
+      const attUrl = `${f1Url}/attachments`;
+      const pngBytes = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]);
+      state = await uploadFile(attUrl, "mockup layar.png", pngBytes, "image/png", 201);
+      const pngAtt = state.features[0].attachments[0];
+      assert.equal(pngAtt.originalName, "mockup layar.png");
+      assert.equal(pngAtt.mimeType, "image/png");
+      assert.equal(pngAtt.sizeBytes, pngBytes.byteLength);
+
+      // Inline preview for raster PNG has safe headers
+      const previewRes = await fetch(`${attUrl}/${pngAtt.id}?inline=1`);
+      assert.equal(previewRes.status, 200);
+      assert.equal(previewRes.headers.get("content-type"), "image/png");
+      assert.equal(previewRes.headers.get("x-content-type-options"), "nosniff");
+      assert.equal(previewRes.headers.get("content-security-policy"), "sandbox");
+      assert.match(previewRes.headers.get("content-disposition") ?? "", /^inline;/);
+      assert.deepEqual(Buffer.from(await previewRes.arrayBuffer()), pngBytes);
+
+      // Download mode forces attachment
+      const downloadRes = await fetch(`${attUrl}/${pngAtt.id}`);
+      assert.equal(downloadRes.status, 200);
+      assert.equal(downloadRes.headers.get("content-type"), "application/octet-stream");
+      assert.match(downloadRes.headers.get("content-disposition") ?? "", /^attachment;/);
+
+      // SVG forced to attachment even with ?inline=1 (prevents stored XSS)
+      const svgContent = "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>";
+      state = await uploadFile(attUrl, "diagram.svg", svgContent, "image/svg+xml", 201);
+      const svgAtt = state.features[0].attachments[1];
+      const svgRes = await fetch(`${attUrl}/${svgAtt.id}?inline=1`);
+      assert.equal(svgRes.status, 200);
+      assert.equal(svgRes.headers.get("content-type"), "application/octet-stream");
+      assert.match(svgRes.headers.get("content-disposition") ?? "", /^attachment;/);
+
+      // Reject dangerous executables & empty file & oversize (> 20 MB)
+      await uploadFile(attUrl, "installer.exe", "MZ", "application/octet-stream", 400);
+      await uploadFile(attUrl, "script.sh", "#!/bin/sh", "text/x-shellscript", 400);
+      await uploadFile(attUrl, "kosong.txt", "", "text/plain", 400);
+      const oversize = new Uint8Array(20 * 1024 * 1024 + 1);
+      await uploadFile(attUrl, "terlalu-besar.pdf", oversize, "application/pdf", 413);
+
+      assert.equal(readdirSync(uploadDir).length, 2);
+
+      // Deleting one attachment removes physical file from disk
+      const delAttRes = await fetch(`${attUrl}/${pngAtt.id}`, { method: "DELETE" });
+      assert.equal(delAttRes.status, 200);
+      state = await delAttRes.json();
+      assert.equal(state.features[0].attachments.length, 1);
+      assert.equal(readdirSync(uploadDir).length, 1);
+
+      // Add second feature with attachment, delete feature -> file cleaned up
+      state = await write(featUrl, "POST", { title: "Ekspor PDF", startDate: "2026-12-21", dueDate: "2026-12-24", status: "todo" }, 201);
+      const f2 = state.features[1];
+      await uploadFile(`${featUrl}/${f2.id}/attachments`, "spec.txt", "Spesifikasi ekspor", "text/plain", 201);
+      assert.equal(readdirSync(uploadDir).length, 2);
+
+      const delF2Res = await fetch(`${featUrl}/${f2.id}`, { method: "DELETE" });
+      assert.equal(delF2Res.status, 200);
+      assert.equal(readdirSync(uploadDir).length, 1);
+
+      // Deleting parent work cascades DB rows and removes remaining physical file
+      assert.equal((await fetch(`${workUrl}/${proj.id}`, { method: "DELETE" })).status, 204);
+      assert.equal(existsSync(uploadDir) ? readdirSync(uploadDir).length : 0, 0);
+    });
+
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 5);
+      assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature").get().total, 0);
+      assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature_attachment").get().total, 0);
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

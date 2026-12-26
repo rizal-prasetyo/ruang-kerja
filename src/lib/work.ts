@@ -48,12 +48,25 @@ export type WorkFeatureInput = {
   title: string;
   notes?: string;
   status?: Status;
+  startDate?: string | null;
+  dueDate?: string | null;
 };
 
 export type WorkFeaturePatch = {
   title?: string;
   notes?: string;
   status?: Status;
+  startDate?: string | null;
+  dueDate?: string | null;
+};
+
+export type WorkFeatureAttachment = {
+  id: string;
+  featureId: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
 };
 
 export type WorkFeature = {
@@ -61,6 +74,9 @@ export type WorkFeature = {
   title: string;
   notes: string;
   status: Status;
+  startDate: string | null;
+  dueDate: string | null;
+  attachments: WorkFeatureAttachment[];
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
@@ -94,7 +110,7 @@ export type WorkPatch = {
   assigneeIds?: string[];
 };
 
-export type Work = WorkInput & {
+export type Work = Omit<WorkInput, "features"> & {
   id: string;
   createdAt: string;
   updatedAt: string;
@@ -119,7 +135,16 @@ export function isStatus(value: unknown): value is Status {
   return statuses.some((status) => status === value);
 }
 
-export const workLimits = { title: 140, notes: 2000, userName: 80, clientName: 80, featureTitle: 140, featureNotes: 1000 };
+export const workLimits = {
+  title: 140,
+  notes: 2000,
+  userName: 80,
+  clientName: 80,
+  featureTitle: 140,
+  featureNotes: 1000,
+  attachmentName: 255,
+  attachmentBytes: 20 * 1024 * 1024,
+};
 
 export function deriveWorkProgress(features: ReadonlyArray<{ status: Status }>): FeatureProgress | null {
   if (!features.length) return null;

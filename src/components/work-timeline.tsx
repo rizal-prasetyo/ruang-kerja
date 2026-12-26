@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { FeatureDetailsList, FeatureProgressMeter } from "@/components/feature-progress";
 import { UserChipList } from "@/components/user-chips";
 import { dateKeyInRange, type ResolvedDateRange } from "@/lib/date-filter";
-import { activityKindOf, localDateKey, statusLabels, workFeatureProgressOf, type Status, type Work, type WorkActivity } from "@/lib/work";
+import { activityKindOf, localDateKey, statusLabels, workFeatureProgressOf, type Status, type Work, type WorkActivity, type WorkFeature } from "@/lib/work";
 
 export type TimelineMode = "compact" | "card";
 const TIMELINE_PAGE_SIZE = 30;
@@ -93,13 +93,14 @@ function EventPayload({ activity }: { activity?: WorkActivity }) {
   );
 }
 
-export function WorkTimeline({ work, mode, today, busy = false, dateRange, onFeatureStatus, onOpen }: {
+export function WorkTimeline({ work, mode, today, busy = false, dateRange, onFeatureStatus, onOpenAttachments, onOpen }: {
   work: Work[];
   mode: TimelineMode;
   today?: Date;
   busy?: boolean;
   dateRange?: ResolvedDateRange;
   onFeatureStatus?: (work: Work, featureId: string, status: Status) => void;
+  onOpenAttachments?: (work: Work, feature: WorkFeature) => void;
   onOpen: (work: Work, trigger: HTMLElement) => void;
 }) {
   const [limit, setLimit] = useState(TIMELINE_PAGE_SIZE);
@@ -198,6 +199,9 @@ export function WorkTimeline({ work, mode, today, busy = false, dateRange, onFea
                                 compact
                                 onFeatureStatus={onFeatureStatus
                                   ? (featureId, status) => onFeatureStatus(work, featureId, status)
+                                  : undefined}
+                                onOpenAttachments={onOpenAttachments
+                                  ? (feature) => onOpenAttachments(work, feature)
                                   : undefined}
                               />
                             )}

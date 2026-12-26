@@ -168,6 +168,67 @@ export function useWork() {
     }
   }
 
-  return { work, state, saving, notice, mutate, mutateFeature, refresh };
+  async function uploadAttachment(workId: string, featureId: string, file: File): Promise<Work | undefined> {
+    if (writing.current) return undefined;
+    writing.current = true;
+    abortList.current?.abort();
+    setSaving(true);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const path = `/api/work/${workId}/features/${featureId}/attachments`;
+      const result = await request<Work>(withBasePath(path), {
+        method: "POST",
+        body: formData,
+      });
+
+      const current = records.current ?? [];
+      const exists = current.some((item) => item.id === result.id);
+      commit(exists ? current.map((item) => (item.id === result.id ? result : item)) : [result, ...current]);
+      setNotice("Berkas rujukan ditambahkan.");
+      return result;
+    } catch (error) {
+      if (error instanceof TypeError) {
+        setState("offline");
+        throw new Error("Server tidak terhubung. Sambungkan kembali dan coba lagi.");
+      }
+      throw error;
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+
+  async function deleteAttachment(workId: string, featureId: string, attachmentId: string): Promise<Work | undefined> {
+    if (writing.current) return undefined;
+    writing.current = true;
+    abortList.current?.abort();
+    setSaving(true);
+
+    try {
+      const path = `/api/work/${workId}/features/${featureId}/attachments/${attachmentId}`;
+      const result = await request<Work>(withBasePath(path), {
+        method: "DELETE",
+      });
+
+      const current = records.current ?? [];
+      const exists = current.some((item) => item.id === result.id);
+      commit(exists ? current.map((item) => (item.id === result.id ? result : item)) : [result, ...current]);
+      setNotice("Berkas rujukan dihapus.");
+      return result;
+    } catch (error) {
+      if (error instanceof TypeError) {
+        setState("offline");
+        throw new Error("Server tidak terhubung. Sambungkan kembali dan coba lagi.");
+      }
+      throw error;
+    } finally {
+      writing.current = false;
+      setSaving(false);
+    }
+  }
+
+  return { work, state, saving, notice, mutate, mutateFeature, uploadAttachment, deleteAttachment, refresh };
 }
 

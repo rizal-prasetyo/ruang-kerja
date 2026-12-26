@@ -1,4 +1,4 @@
-const CACHE = "ruangkerja-shell-v5";
+const CACHE = "ruangkerja-shell-v6";
 const BASE = new URL(self.registration.scope).pathname.replace(/\/+$/, "");
 const SHELLS = [BASE || "/", `${BASE}/clients`, `${BASE}/users`];
 const APP_FILES = [

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Check, ChevronDown, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, Lock,
+  CalendarDays, Check, ChevronDown, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, Lock, Paperclip,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import {
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Progress } from "@/components/ui/progress";
+import { formatShortDate } from "@/lib/date-filter";
 import { statusLabels, statuses, type FeatureProgress, type Status, type WorkFeature } from "@/lib/work";
 
 const statusIcons = { todo: Circle, doing: CirclePlay, pending: CirclePause, done: CircleCheck, canceled: CircleX };
@@ -92,6 +93,7 @@ export function FeatureDetailsList({
   busy = false,
   compact = false,
   onFeatureStatus,
+  onOpenAttachments,
 }: {
   id: string;
   features: WorkFeature[];
@@ -99,6 +101,7 @@ export function FeatureDetailsList({
   busy?: boolean;
   compact?: boolean;
   onFeatureStatus?: (featureId: string, status: Status) => void;
+  onOpenAttachments?: (feature: WorkFeature) => void;
 }) {
   const counts: Record<Status, number> = {
     todo: progress.todo,
@@ -131,11 +134,48 @@ export function FeatureDetailsList({
       <ul className="feature-detail-list">
         {features.map((feature) => {
           const Icon = statusIcons[feature.status];
+          const attCount = feature.attachments?.length ?? 0;
+          const dateLabel = feature.startDate && feature.dueDate
+            ? (feature.startDate === feature.dueDate
+                ? formatShortDate(feature.startDate)
+                : `${formatShortDate(feature.startDate)} – ${formatShortDate(feature.dueDate)}`)
+            : feature.startDate
+              ? `Mulai ${formatShortDate(feature.startDate)}`
+              : feature.dueDate
+                ? `Tenggat ${formatShortDate(feature.dueDate)}`
+                : null;
           return (
             <li key={feature.id} className="feature-detail-item">
               <div className="feature-detail-copy">
                 <span className="feature-detail-title">{feature.title}</span>
                 {feature.notes && <span className="feature-detail-notes">{feature.notes}</span>}
+                {(dateLabel || onOpenAttachments || attCount > 0) && (
+                  <div className="feature-detail-meta">
+                    {dateLabel && (
+                      <span className="feature-detail-date">
+                        <CalendarDays size={11} aria-hidden="true" />
+                        <span>{dateLabel}</span>
+                      </span>
+                    )}
+                    {onOpenAttachments ? (
+                      <Button
+                        variant="unstyled"
+                        size="none"
+                        className="feature-detail-att-btn"
+                        aria-label={`${attCount > 0 ? `${attCount} berkas rujukan` : "Kelola berkas rujukan"} untuk ${feature.title}`}
+                        onClick={() => onOpenAttachments(feature)}
+                      >
+                        <Paperclip size={11} aria-hidden="true" />
+                        <span>{attCount > 0 ? `${attCount} berkas` : "Berkas"}</span>
+                      </Button>
+                    ) : attCount > 0 ? (
+                      <span className="feature-detail-date">
+                        <Paperclip size={11} aria-hidden="true" />
+                        <span>{attCount} berkas</span>
+                      </span>
+                    ) : null}
+                  </div>
+                )}
               </div>
 
               {onFeatureStatus ? (

@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { Fragment, useDeferredValue, useEffect, useRef, useState } from "react";
 import {
-  ArrowDownUp, Building2, CalendarDays, CalendarRange, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CirclePause,
-  CirclePlay, CircleX, ClipboardList, Columns3, FilePen, History, LayoutGrid, List, ListTodo, Lock, MoreHorizontal, Plus,
+  ArrowDownUp, Building2, CalendarClock, CalendarDays, CalendarRange, Check, ChevronDown, ChevronRight, Circle, CircleCheck, CirclePause,
+  CirclePlay, CircleX, ClipboardList, Columns3, FilePen, History, LayoutGrid, List, ListTodo, Lock, Maximize2, Minimize2, MoreHorizontal, Plus,
   Search, Trash2, UserRound, Users, WifiOff,
 } from "lucide-react";
 import { Badge, FilterPill } from "@/components/ui/badge";
@@ -21,10 +21,12 @@ import { Progress } from "@/components/ui/progress";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { InstallApp } from "@/components/install-app";
+import { FeatureAttachmentsDialog } from "@/components/feature-attachments";
 import { FeatureDetailsList, FeatureProgressMeter } from "@/components/feature-progress";
 import { UserAvatar, UserChipList } from "@/components/user-chips";
 import { DeleteWorkDialog, WorkEditor } from "@/components/work-dialog";
 import { WorkKanban } from "@/components/work-kanban";
+import { WorkTimetable } from "@/components/work-timetable";
 import { collectTimelineEntries, WorkTimeline, type TimelineMode } from "@/components/work-timeline";
 import { useClients } from "@/components/use-clients";
 import { useUsers } from "@/components/use-users";
@@ -38,7 +40,7 @@ import {
   resolveDateRange,
   type DatePeriodFilter,
 } from "@/lib/date-filter";
-import { localDateKey, statusLabels, statuses, workFeatureProgressOf, type Status, type UserSummary, type Work } from "@/lib/work";
+import { localDateKey, statusLabels, statuses, workFeatureProgressOf, type Status, type UserSummary, type Work, type WorkFeature } from "@/lib/work";
 
 type Filter = "all" | Status;
 type ClientFilter = "all" | "unassigned" | string;
@@ -82,7 +84,7 @@ function HeroArtwork() {
 }
 
 export function Dashboard() {
-  const { work, state, saving, notice, mutate, mutateFeature, refresh } = useWork();
+  const { work, state, saving, notice, mutate, mutateFeature, uploadAttachment, deleteAttachment, refresh } = useWork();
   const { clients, refresh: refreshClients } = useClients();
   const { users, refresh: refreshUsers } = useUsers();
   const [filter, setFilter] = useState<Filter>("all");
@@ -91,15 +93,18 @@ export function Dashboard() {
   const [dateFilter, setDateFilter] = useState<DatePeriodFilter>(defaultDateFilter);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("newest");
-  const [view, setView] = useState<"list" | "kanban" | "timeline">("list");
+  const [view, setView] = useState<"list" | "kanban" | "timetable" | "timeline">("list");
   const [timelineMode, setTimelineMode] = useState<TimelineMode>("compact");
   const [listLimit, setListLimit] = useState(LIST_PAGE_SIZE);
+  const [fullscreen, setFullscreen] = useState(false);
   const [editor, setEditor] = useState<EditState>();
+  const [attachmentTarget, setAttachmentTarget] = useState<{ workId: string; featureId: string } | null>(null);
   const [deleting, setDeleting] = useState<Work>();
   const [actionError, setActionError] = useState("");
   const [today, setToday] = useState<Date>();
   const returnFocus = useRef<HTMLElement | null>(null);
   const addButton = useRef<HTMLButtonElement>(null);
+  const fullscreenButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const updateDate = () => setToday(new Date());
@@ -111,9 +116,28 @@ export function Dashboard() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const paramView = params.get("view");
-    if (paramView === "timeline" || paramView === "kanban") setView(paramView);
+    if (paramView === "timeline" || paramView === "kanban" || paramView === "timetable") setView(paramView);
     if (params.get("mode") === "card") setTimelineMode("card");
+    if (params.get("fullscreen") === "1") setFullscreen(true);
   }, []);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (editor || deleting || attachmentTarget) return;
+      if (document.querySelector('[role="dialog"], [role="menu"], [data-radix-popper-content-wrapper]')) return;
+      setFullscreen(false);
+      requestAnimationFrame(() => fullscreenButton.current?.focus());
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [fullscreen, editor, deleting, attachmentTarget]);
 
   const list = work ?? [];
   const clientList = clients ?? [];
@@ -168,7 +192,7 @@ export function Dashboard() {
         return dateKeyInRange(targetKey, activeDateRange);
       });
 
-  if (view === "list" || view === "kanban") visible.sort((a, b) => sortWork(a, b, sort));
+  if (view === "list" || view === "kanban" || view === "timetable") visible.sort((a, b) => sortWork(a, b, sort));
 
   const timelineEntryCount = view === "timeline"
     ? collectTimelineEntries(visible, hasDateFilter ? activeDateRange : undefined).length
@@ -353,17 +377,41 @@ export function Dashboard() {
             })}
           </section>
 
-          <section id="work-list" className="list-section" aria-labelledby="list-heading" tabIndex={-1}>
+          <section
+            id="work-list"
+            className={`list-section${fullscreen ? " is-fullscreen" : ""}`}
+            aria-labelledby="list-heading"
+            tabIndex={-1}
+          >
             <div className="list-top">
-              <div>
+              <div className="list-top-copy">
                 <h2 id="list-heading">
-                  {view === "timeline" ? "Timeline pekerjaan" : view === "kanban" ? "Papan Kanban" : "Daftar pekerjaan"}
+                  {view === "timeline"
+                    ? "Timeline pekerjaan"
+                    : view === "kanban"
+                      ? "Papan Kanban"
+                      : view === "timetable"
+                        ? "Time Table jadwal"
+                        : "Daftar pekerjaan"}
                 </h2>
                 <p>{work ? `${list.length} pekerjaan tercatat` : "Catatan pekerjaan Anda"}</p>
               </div>
-              <Button ref={addButton} className="add-button" disabled={busy} onClick={(event) => openEditor(undefined, event.currentTarget)}>
-                <Plus aria-hidden="true" />Tambah pekerjaan
-              </Button>
+              <div className="list-top-actions">
+                <Button
+                  ref={fullscreenButton}
+                  variant="outline"
+                  className="fullscreen-toggle-btn"
+                  aria-pressed={fullscreen}
+                  title={fullscreen ? "Keluar layar penuh (Esc)" : "Tampilkan layar penuh"}
+                  onClick={() => setFullscreen((current) => !current)}
+                >
+                  {fullscreen ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
+                  <span>{fullscreen ? "Keluar layar penuh" : "Layar penuh"}</span>
+                </Button>
+                <Button ref={addButton} className="add-button" disabled={busy} onClick={(event) => openEditor(undefined, event.currentTarget)}>
+                  <Plus aria-hidden="true" />Tambah pekerjaan
+                </Button>
+              </div>
             </div>
 
             {(state === "offline" || state === "error") && (
@@ -382,7 +430,9 @@ export function Dashboard() {
                 <ToggleGroup
                   type="single"
                   value={view}
-                  onValueChange={(next) => { if (next === "list" || next === "kanban" || next === "timeline") setView(next); }}
+                  onValueChange={(next) => {
+                    if (next === "list" || next === "kanban" || next === "timetable" || next === "timeline") setView(next);
+                  }}
                   aria-label="Tampilan pekerjaan"
                 >
                   <ToggleGroupItem value="list">
@@ -390,6 +440,9 @@ export function Dashboard() {
                   </ToggleGroupItem>
                   <ToggleGroupItem value="kanban">
                     <Columns3 size={16} aria-hidden="true" />Kanban
+                  </ToggleGroupItem>
+                  <ToggleGroupItem value="timetable">
+                    <CalendarClock size={16} aria-hidden="true" />Timetable
                   </ToggleGroupItem>
                   <ToggleGroupItem value="timeline">
                     <History size={16} aria-hidden="true" />Timeline
@@ -561,7 +614,15 @@ export function Dashboard() {
                   busy={busy}
                   dateRange={hasDateFilter ? activeDateRange : undefined}
                   onFeatureStatus={(item, featureId, status) => void updateFeatureStatus(item, featureId, status)}
+                  onOpenAttachments={(item, feature) => setAttachmentTarget({ workId: item.id, featureId: feature.id })}
                   onOpen={openEditor}
+                />
+              ) : hasVisibleContent && view === "timetable" ? (
+                <WorkTimetable
+                  work={visible}
+                  today={today}
+                  onOpen={openEditor}
+                  onOpenAttachments={(item, feature) => setAttachmentTarget({ workId: item.id, featureId: feature.id })}
                 />
               ) : hasVisibleContent && view === "kanban" ? (
                 <WorkKanban
@@ -572,6 +633,7 @@ export function Dashboard() {
                   today={today}
                   onStatus={(item, status) => void updateStatus(item, status)}
                   onFeatureStatus={(item, featureId, status) => void updateFeatureStatus(item, featureId, status)}
+                  onOpenAttachments={(item, feature) => setAttachmentTarget({ workId: item.id, featureId: feature.id })}
                   onToggleAssignee={(item, userId) => void toggleAssignee(item, userId)}
                   onAddInStatus={(status, trigger) => openEditor(undefined, trigger, status)}
                   onEdit={(item, trigger) => openEditor(item, trigger)}
@@ -580,7 +642,8 @@ export function Dashboard() {
                 />
               ) : hasVisibleContent ? (
                 <>
-                  <Table className="work-table">
+                  <div className="work-table-scroll">
+                    <Table className="work-table">
                     <TableHeader>
                       <TableRow>
                         <TableHead scope="col" className="completion-column"><span className="sr-only">Tandai selesai</span></TableHead>
@@ -597,12 +660,14 @@ export function Dashboard() {
                           overdue={!!today && item.status !== "done" && item.status !== "canceled" && !!item.dueDate && item.dueDate < localDateKey(today)}
                           onStatus={(status) => void updateStatus(item, status)}
                           onFeatureStatus={(featureId, status) => void updateFeatureStatus(item, featureId, status)}
+                          onOpenAttachments={(feature) => setAttachmentTarget({ workId: item.id, featureId: feature.id })}
                           onToggleAssignee={(userId) => void toggleAssignee(item, userId)}
                           onEdit={(trigger) => openEditor(item, trigger)}
                           onDelete={(trigger) => { returnFocus.current = trigger; setDeleting(item); }} />
                       ))}
                     </TableBody>
-                  </Table>
+                    </Table>
+                  </div>
                   {visible.length > listLimit && (
                     <div className="load-more-bar">
                       <Button size="sm" variant="outline" onClick={() => setListLimit((n) => n + LIST_PAGE_SIZE)}>
@@ -615,6 +680,7 @@ export function Dashboard() {
                 <EmptyState
                   icon={searchTerm ? <Search size={28} /> : !work ? <WifiOff size={27} /> :
                     view === "timeline" ? <History size={29} /> :
+                    view === "timetable" ? <CalendarClock size={29} /> :
                     view === "kanban" ? <Columns3 size={29} /> : <ClipboardList size={29} />}
                   title={work ? emptyTitle : "Daftar belum tersedia"}
                   description={work ? emptyDescription : "Coba lagi setelah server terhubung."}
@@ -654,6 +720,8 @@ export function Dashboard() {
           }}
           returnFocus={returnFocus}
           onFeatureMutate={mutateFeature}
+          onUploadAttachment={async (workId, featureId, file) => { await uploadAttachment(workId, featureId, file); }}
+          onDeleteAttachment={async (workId, featureId, attachmentId) => { await deleteAttachment(workId, featureId, attachmentId); }}
           onSave={async (input) => {
             setActionError("");
             await mutate(editor.work ? "PUT" : "POST", editor.work?.id ?? null, input);
@@ -695,18 +763,37 @@ export function Dashboard() {
         />
       )}
 
+      {attachmentTarget && (() => {
+        const targetWork = list.find((item) => item.id === attachmentTarget.workId);
+        const targetFeature = targetWork?.features?.find((f) => f.id === attachmentTarget.featureId);
+        if (!targetWork || !targetFeature) return null;
+        return (
+          <FeatureAttachmentsDialog
+            workId={targetWork.id}
+            workTitle={targetWork.title}
+            feature={targetFeature}
+            readOnly={!ready}
+            saving={saving}
+            onClose={() => setAttachmentTarget(null)}
+            onUpload={async (workId, featureId, file) => { await uploadAttachment(workId, featureId, file); }}
+            onDelete={async (workId, featureId, attachmentId) => { await deleteAttachment(workId, featureId, attachmentId); }}
+          />
+        );
+      })()}
+
       <ToastRegion notice={notice} />
     </div>
   );
 }
 
-function WorkRow({ item, users, busy, overdue, onStatus, onFeatureStatus, onToggleAssignee, onEdit, onDelete }: {
+function WorkRow({ item, users, busy, overdue, onStatus, onFeatureStatus, onOpenAttachments, onToggleAssignee, onEdit, onDelete }: {
   item: Work;
   users: UserSummary[];
   busy: boolean;
   overdue: boolean;
   onStatus: (status: Status) => void;
   onFeatureStatus: (featureId: string, status: Status) => void;
+  onOpenAttachments: (feature: WorkFeature) => void;
   onToggleAssignee: (userId: string) => void;
   onEdit: (trigger: HTMLElement) => void;
   onDelete: (trigger: HTMLElement) => void;
@@ -886,6 +973,7 @@ function WorkRow({ item, users, busy, overdue, onStatus, onFeatureStatus, onTogg
             progress={featureProgress}
             busy={busy}
             onFeatureStatus={onFeatureStatus}
+            onOpenAttachments={onOpenAttachments}
           />
         </TableCell>
       </TableRow>

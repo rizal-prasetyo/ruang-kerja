@@ -61,6 +61,7 @@ Ringkasan operasional berupa jumlah per status dan rasio selesai. Impor dan eksp
 6. Filter periode tanggal adaptif (preset cepat + kalender rentang kustom) serta standardisasi seluruh elemen UI berbasis komponen (`src/components/ui/`).
 7. Fitur dalam proyek/pekerjaan dengan 5 status yang sama serta sinkronisasi progres dan status otomatis ke pekerjaan induk.
 8. Master Client (`/clients`), pilihan client opsional pada pekerjaan/proyek, badge client, dan filter client lintas tampilan.
+9. Tampilan Time Table (Gantt), tanggal mulai/tenggat per fitur, dan unggah berkas dokumen/gambar rujukan per fitur.
 
 ## 9. Timeline aktivitas pekerjaan
 
@@ -153,4 +154,32 @@ Sebagai pengguna, saya dapat mengelola daftar client di `/clients`, memilih satu
 - Badge client tampil ringkas pada Daftar, Kanban, dan Timeline Card.
 - Filter client (`Semua client`, `Tanpa client`, atau client tertentu) berlaku di tampilan Daftar, Kanban, dan Timeline, serta pencarian ikut mencocokkan nama client.
 - Daftar client terakhir yang berhasil dimuat dapat dibaca offline pada mode baca saja.
+
+## 16. Tampilan Time Table (Gantt)
+
+Sebagai pengguna, saya dapat memantau jadwal proyek dan fitur-fiturnya dalam grid rentang tanggal ala Gantt dengan skala Hari, Minggu, atau Bulan.
+
+### Kriteria penerimaan
+
+- Tab tampilan **Timetable** tersedia di toolbar `/` sejajar dengan **Daftar**, **Kanban**, dan **Timeline** (serta dapat dibuka langsung via `?view=timetable`).
+- Setiap fitur mendukung tanggal mulai (`startDate`) dan tenggat (`dueDate`) opsional sendiri dengan validasi `startDate <= dueDate`.
+- Baris proyek menampilkan rentang gabungan fitur-fiturnya (atau fallback tanggal dibuat/tenggat induk) dan dapat diperluas atau dilipat untuk menampilkan sub-baris jadwal tiap fitur.
+- Tersedia pilihan skala **Hari**, **Minggu**, dan **Bulan**, tombol navigasi periode (sebelumnya, **Hari ini**, berikutnya), serta garis penanda **Hari ini**.
+- Mengklik baris proyek maupun fitur membuka dialog detail/edit pekerjaan.
+- Filter status, client, user, periode tanggal, dan pencarian berlaku pada **Timetable**.
+- Tampilan **Timetable** tetap nyaman pada desktop dan ponsel (`390 px` dan `320 px`) dengan scroll horizontal terbatas pada kontainer grid tanpa overflow halaman, serta dapat dibaca offline dari snapshot terakhir.
+
+## 17. Berkas rujukan per fitur
+
+Sebagai pengguna, saya dapat mengunggah gambar maupun dokumen rujukan langsung pada setiap fitur sebagai acuan pengerjaan.
+
+### Kriteria penerimaan
+
+- Setiap fitur tersimpan mendukung unggah banyak berkas gambar dan dokumen dengan batas maksimal **20 MB** per berkas.
+- Ekstensi executable berbahaya (`.exe`, `.bat`, `.cmd`, `.com`, `.msi`, `.ps1`, `.sh`, `.scr`, `.vbs`, `.hta`, `.pif`, `.reg`, `.jar`, `.dll`, `.cpl`, `.msp`, `.wsf`, `.wsh`, `.lnk`) ditolak dengan pesan bahasa Indonesia.
+- Berkas disimpan pada disk lokal di folder `data/uploads/` (dapat dikonfigurasi melalui `WORKLIST_UPLOAD_DIR`, tidak masuk Git).
+- Gambar raster dan PDF dapat dipratinjau secara aman di dalam dialog pratinjau; seluruh jenis dokumen dapat diunduh; berkas dapat dihapus setelah konfirmasi.
+- Menghapus lampiran, fitur, atau pekerjaan induk turut menghapus berkas fisik yang terkait dari disk lokal.
+- Jumlah berkas rujukan tampil ringkas pada dialog pekerjaan, detail fitur (Daftar, Kanban, Timeline Card), dan **Timetable**.
+- Daftar metadata berkas terakhir tetap terbaca offline; unggah, hapus, dan unduh membutuhkan koneksi server.
 

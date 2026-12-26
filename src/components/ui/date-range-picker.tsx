@@ -29,7 +29,7 @@ export function DateRangePicker({
 }: {
   value: DatePeriodFilter;
   onChange: (next: DatePeriodFilter) => void;
-  view: "list" | "kanban" | "timeline";
+  view: "list" | "kanban" | "timetable" | "timeline";
   today?: Date;
 }) {
   const [open, setOpen] = useState(false);

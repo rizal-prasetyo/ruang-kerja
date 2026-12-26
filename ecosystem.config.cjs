@@ -14,6 +14,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 const hostname = (process.env.HOSTNAME ?? "127.0.0.1").trim() || "127.0.0.1";
 const dbPath = process.env.WORKLIST_DB_PATH?.trim();
+const uploadDir = process.env.WORKLIST_UPLOAD_DIR?.trim();
 const basePath = process.env.BASE_PATH?.trim();
 
 // PM2 daemon bisa berjalan di Node lain (mis. Node sistem), jadi interpreter ditentukan di sini.
@@ -43,6 +44,7 @@ module.exports = {
         HOSTNAME: hostname,
         ...(basePath ? { BASE_PATH: basePath } : {}),
         ...(dbPath ? { WORKLIST_DB_PATH: dbPath } : {}),
+        ...(uploadDir ? { WORKLIST_UPLOAD_DIR: uploadDir } : {}),
       },
     },
   ],

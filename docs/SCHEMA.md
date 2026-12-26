@@ -8,6 +8,7 @@
 erDiagram
   CLIENTS ||--o{ WORK : menaungi
   WORK ||--o{ WORK_FEATURE : memiliki
+  WORK_FEATURE ||--o{ WORK_FEATURE_ATTACHMENT : melampirkan
   WORK ||--o{ WORK_ACTIVITY : mencatat
   WORK ||--o{ WORK_ASSIGNEE : ditugaskan
   USERS ||--o{ WORK_ASSIGNEE : menangani
@@ -41,9 +42,20 @@ erDiagram
     text title
     text notes
     text status
+    text start_date
+    text due_date
     integer sort_order
     text created_at
     text updated_at
+  }
+  WORK_FEATURE_ATTACHMENT {
+    text id PK
+    text feature_id FK
+    text original_name
+    text stored_name UK
+    text mime_type
+    integer size_bytes
+    text created_at
   }
   WORK_ASSIGNEE {
     text work_id PK, FK
@@ -79,13 +91,24 @@ type UserSummary = User & { workCount: number; historyCount: number; canDelete: 
 type Client = { id: string; name: string; createdAt: string; updatedAt: string };
 type ClientInput = { name: string };
 type ClientSummary = Client & { workCount: number; canDelete: boolean };
-type WorkFeatureInput = { title: string; notes?: string; status?: Status };
-type WorkFeaturePatch = { title?: string; notes?: string; status?: Status };
+type WorkFeatureInput = { title: string; notes?: string; status?: Status; startDate?: string | null; dueDate?: string | null };
+type WorkFeaturePatch = { title?: string; notes?: string; status?: Status; startDate?: string | null; dueDate?: string | null };
+type WorkFeatureAttachment = {
+  id: string;
+  featureId: string;
+  originalName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
+};
 type WorkFeature = {
   id: string;
   title: string;
   notes: string;
   status: Status;
+  startDate: string | null;
+  dueDate: string | null;
+  attachments: WorkFeatureAttachment[];
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
@@ -148,6 +171,9 @@ type Work = WorkInput & {
 | POST /api/work/{id}/features | `WorkFeatureInput` | 201 dengan `Work` induk terbaru |
 | PATCH /api/work/{id}/features/{featureId} | `WorkFeaturePatch` | 200 dengan `Work` induk terbaru |
 | DELETE /api/work/{id}/features/{featureId} | — | 200 dengan `Work` induk terbaru |
+| POST /api/work/{id}/features/{featureId}/attachments | `multipart/form-data` (`file` <= 20 MB) | 201 dengan `Work` induk terbaru |
+| GET /api/work/{id}/features/{featureId}/attachments/{attachmentId} | Query opsional `inline=1` untuk pratinjau aman | 200 stream biner (`nosniff`, `CSP: sandbox`) |
+| DELETE /api/work/{id}/features/{featureId}/attachments/{attachmentId} | — | 200 dengan `Work` induk terbaru |
 | GET /api/clients | — | 200 dengan daftar `ClientSummary[]` |
 | POST /api/clients | `ClientInput` | 201 dengan `ClientSummary` |
 | PUT /api/clients/{id} | `ClientInput` | 200 dengan `ClientSummary` |

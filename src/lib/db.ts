@@ -18,11 +18,13 @@ import {
   type Work,
   type WorkActivity,
   type WorkFeature,
+  type WorkFeatureAttachment,
   type WorkFeatureInput,
   type WorkFeaturePatch,
   type WorkInput,
   type WorkPatch,
 } from "@/lib/work";
+import { removeUploadedFile, removeUploadedFiles } from "@/lib/uploads";
 import { RequestError } from "@/lib/work-request";
 
 let connection: DatabaseSync | undefined;
@@ -70,9 +72,21 @@ type FeatureRow = {
   title: string;
   notes: string;
   status: Status;
+  startDate: string | null;
+  dueDate: string | null;
   sortOrder: number;
   createdAt: string;
   updatedAt: string;
+};
+
+type AttachmentRow = {
+  id: string;
+  featureId: string;
+  originalName: string;
+  storedName: string;
+  mimeType: string;
+  sizeBytes: number;
+  createdAt: string;
 };
 
 function transaction<T>(db: DatabaseSync, run: () => T): T {
@@ -245,10 +259,31 @@ function migrateToV4(db: DatabaseSync) {
   `);
 }
 
+function migrateToV5(db: DatabaseSync) {
+  db.exec(`
+    ALTER TABLE work_feature ADD COLUMN start_date TEXT;
+    ALTER TABLE work_feature ADD COLUMN due_date TEXT;
+
+    CREATE TABLE work_feature_attachment (
+      id TEXT PRIMARY KEY NOT NULL,
+      feature_id TEXT NOT NULL REFERENCES work_feature(id) ON DELETE CASCADE,
+      original_name TEXT NOT NULL CHECK (length(original_name) BETWEEN 1 AND ${workLimits.attachmentName}),
+      stored_name TEXT NOT NULL UNIQUE,
+      mime_type TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL CHECK (size_bytes >= 0 AND size_bytes <= ${workLimits.attachmentBytes}),
+      created_at TEXT NOT NULL
+    ) STRICT;
+
+    CREATE INDEX work_feature_attachment_by_feature ON work_feature_attachment(feature_id, created_at, id);
+
+    PRAGMA user_version = 5;
+  `);
+}
+
 function migrate(db: DatabaseSync) {
   transaction(db, () => {
     let version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
-    if (version === 4) return;
+    if (version === 5) return;
     if (version === 0) {
       migrateToV1(db);
       version = 1;
@@ -263,6 +298,10 @@ function migrate(db: DatabaseSync) {
     }
     if (version === 3) {
       migrateToV4(db);
+      version = 4;
+    }
+    if (version === 4) {
+      migrateToV5(db);
       return;
     }
     throw new Error("Unsupported Ruangkerja database version");
@@ -407,24 +446,51 @@ function hydrateWorkRows(db: DatabaseSync, rows: WorkRow[], singleWorkId?: strin
 
   const featureRows = (singleWorkId
     ? db.prepare(`
-        SELECT id, work_id AS workId, title, notes, status, sort_order AS sortOrder,
-          created_at AS createdAt, updated_at AS updatedAt
+        SELECT id, work_id AS workId, title, notes, status, start_date AS startDate, due_date AS dueDate,
+          sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt
         FROM work_feature
         WHERE work_id = ?
         ORDER BY sort_order, created_at, id
       `).all(singleWorkId)
     : db.prepare(`
-        SELECT id, work_id AS workId, title, notes, status, sort_order AS sortOrder,
-          created_at AS createdAt, updated_at AS updatedAt
+        SELECT id, work_id AS workId, title, notes, status, start_date AS startDate, due_date AS dueDate,
+          sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt
         FROM work_feature
         ORDER BY sort_order, created_at, id
       `).all()) as FeatureRow[];
 
+  const attachmentRows = (singleWorkId
+    ? db.prepare(`
+        SELECT a.id, a.feature_id AS featureId, a.original_name AS originalName,
+          a.mime_type AS mimeType, a.size_bytes AS sizeBytes, a.created_at AS createdAt
+        FROM work_feature_attachment a
+        JOIN work_feature f ON f.id = a.feature_id
+        WHERE f.work_id = ?
+        ORDER BY a.created_at, a.id
+      `).all(singleWorkId)
+    : db.prepare(`
+        SELECT id, feature_id AS featureId, original_name AS originalName,
+          mime_type AS mimeType, size_bytes AS sizeBytes, created_at AS createdAt
+        FROM work_feature_attachment
+        ORDER BY created_at, id
+      `).all()) as WorkFeatureAttachment[];
+
+  const attachmentsByFeature = new Map<string, WorkFeatureAttachment[]>();
+  for (const attachment of attachmentRows) {
+    const list = attachmentsByFeature.get(attachment.featureId);
+    if (list) list.push(attachment);
+    else attachmentsByFeature.set(attachment.featureId, [attachment]);
+  }
+
   const featuresByWork = new Map<string, WorkFeature[]>();
   for (const { workId, ...feature } of featureRows) {
+    const hydrated: WorkFeature = {
+      ...feature,
+      attachments: attachmentsByFeature.get(feature.id) ?? [],
+    };
     const list = featuresByWork.get(workId);
-    if (list) list.push(feature);
-    else featuresByWork.set(workId, [feature]);
+    if (list) list.push(hydrated);
+    else featuresByWork.set(workId, [hydrated]);
   }
 
   const clientIds = Array.from(new Set(rows.map((row) => row.clientId).filter((id): id is string => Boolean(id))));
@@ -479,16 +545,23 @@ function syncWorkStatusFromFeatures(db: DatabaseSync, workId: string, now: strin
 
 function insertFeatures(db: DatabaseSync, workId: string, items: WorkFeatureInput[], now: string, startOrder = 0) {
   const insert = db.prepare(`
-    INSERT INTO work_feature (id, work_id, title, notes, status, sort_order, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO work_feature (id, work_id, title, notes, status, start_date, due_date, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   items.forEach((item, index) => {
+    const startDate = item.startDate ?? null;
+    const dueDate = item.dueDate ?? null;
+    if (startDate && dueDate && startDate > dueDate) {
+      throw new RequestError("Tanggal mulai fitur tidak boleh lebih besar dari tenggat fitur.");
+    }
     insert.run(
       crypto.randomUUID(),
       workId,
       item.title,
       item.notes ?? "",
       item.status ?? "todo",
+      startDate,
+      dueDate,
       startOrder + index,
       now,
       now,
@@ -544,7 +617,8 @@ function applyAssigneeChange(db: DatabaseSync, id: string, nextRaw: string[], no
 
 export function editWork(id: string, input: WorkInput): Work | undefined {
   const db = database();
-  return transaction(db, () => {
+  const filesToRemove: string[] = [];
+  const updated = transaction(db, () => {
     const existing = db.prepare("SELECT id, status, client_id AS clientId FROM work WHERE id = ?").get(id) as
       | { id: string; status: Status; clientId: string | null }
       | undefined;
@@ -555,6 +629,13 @@ export function editWork(id: string, input: WorkInput): Work | undefined {
     assertClientExists(db, nextClientId);
 
     if (input.features !== undefined) {
+      const oldFiles = db.prepare(`
+        SELECT a.stored_name AS storedName
+        FROM work_feature_attachment a
+        JOIN work_feature f ON f.id = a.feature_id
+        WHERE f.work_id = ?
+      `).all(id) as Array<{ storedName: string }>;
+      for (const row of oldFiles) filesToRemove.push(row.storedName);
       db.prepare("DELETE FROM work_feature WHERE work_id = ?").run(id);
       if (input.features.length > 0) insertFeatures(db, id, input.features, now, 0);
     }
@@ -572,6 +653,8 @@ export function editWork(id: string, input: WorkInput): Work | undefined {
 
     return getWorkById(db, id);
   });
+  if (filesToRemove.length > 0) removeUploadedFiles(filesToRemove);
+  return updated;
 }
 
 export function patchWork(id: string, patch: WorkPatch): Work | undefined {
@@ -624,17 +707,29 @@ export function patchFeature(workId: string, featureId: string, patch: WorkFeatu
   const db = database();
   return transaction(db, () => {
     const existing = db.prepare(`
-      SELECT id, title, notes, status FROM work_feature WHERE id = ? AND work_id = ?
-    `).get(featureId, workId) as { id: string; title: string; notes: string; status: Status } | undefined;
+      SELECT id, title, notes, status, start_date AS startDate, due_date AS dueDate
+      FROM work_feature WHERE id = ? AND work_id = ?
+    `).get(featureId, workId) as
+      | { id: string; title: string; notes: string; status: Status; startDate: string | null; dueDate: string | null }
+      | undefined;
     if (!existing) return undefined;
+
+    const nextStart = patch.startDate !== undefined ? patch.startDate : existing.startDate;
+    const nextDue = patch.dueDate !== undefined ? patch.dueDate : existing.dueDate;
+    if (nextStart && nextDue && nextStart > nextDue) {
+      throw new RequestError("Tanggal mulai fitur tidak boleh lebih besar dari tenggat fitur.");
+    }
 
     const now = new Date().toISOString();
     db.prepare(`
-      UPDATE work_feature SET title = ?, notes = ?, status = ?, updated_at = ? WHERE id = ? AND work_id = ?
+      UPDATE work_feature SET title = ?, notes = ?, status = ?, start_date = ?, due_date = ?, updated_at = ?
+      WHERE id = ? AND work_id = ?
     `).run(
       patch.title ?? existing.title,
       patch.notes ?? existing.notes,
       patch.status ?? existing.status,
+      nextStart,
+      nextDue,
       now,
       featureId,
       workId,
@@ -646,7 +741,16 @@ export function patchFeature(workId: string, featureId: string, patch: WorkFeatu
 
 export function deleteFeature(workId: string, featureId: string): Work | undefined {
   const db = database();
-  return transaction(db, () => {
+  const filesToRemove: string[] = [];
+  const updated = transaction(db, () => {
+    const files = db.prepare(`
+      SELECT a.stored_name AS storedName
+      FROM work_feature_attachment a
+      JOIN work_feature f ON f.id = a.feature_id
+      WHERE f.id = ? AND f.work_id = ?
+    `).all(featureId, workId) as Array<{ storedName: string }>;
+    for (const row of files) filesToRemove.push(row.storedName);
+
     const removed = db.prepare("DELETE FROM work_feature WHERE id = ? AND work_id = ?").run(featureId, workId).changes === 1;
     if (!removed) return undefined;
 
@@ -659,10 +763,84 @@ export function deleteFeature(workId: string, featureId: string): Work | undefin
     }
     return getWorkById(db, workId);
   });
+  if (updated && filesToRemove.length > 0) removeUploadedFiles(filesToRemove);
+  return updated;
+}
+
+export function featureExists(workId: string, featureId: string): boolean {
+  const found = database().prepare("SELECT id FROM work_feature WHERE id = ? AND work_id = ?").get(featureId, workId);
+  return Boolean(found);
+}
+
+export function addFeatureAttachment(
+  workId: string,
+  featureId: string,
+  meta: { originalName: string; storedName: string; mimeType: string; sizeBytes: number },
+): Work | undefined {
+  const db = database();
+  return transaction(db, () => {
+    const existing = db.prepare("SELECT id FROM work_feature WHERE id = ? AND work_id = ?").get(featureId, workId);
+    if (!existing) return undefined;
+
+    const now = new Date().toISOString();
+    db.prepare(`
+      INSERT INTO work_feature_attachment (id, feature_id, original_name, stored_name, mime_type, size_bytes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(crypto.randomUUID(), featureId, meta.originalName, meta.storedName, meta.mimeType, meta.sizeBytes, now);
+    db.prepare("UPDATE work_feature SET updated_at = ? WHERE id = ?").run(now, featureId);
+    db.prepare("UPDATE work SET updated_at = ? WHERE id = ?").run(now, workId);
+    return getWorkById(db, workId);
+  });
+}
+
+export function getFeatureAttachment(workId: string, featureId: string, attachmentId: string): AttachmentRow | undefined {
+  return database().prepare(`
+    SELECT a.id, a.feature_id AS featureId, a.original_name AS originalName, a.stored_name AS storedName,
+      a.mime_type AS mimeType, a.size_bytes AS sizeBytes, a.created_at AS createdAt
+    FROM work_feature_attachment a
+    JOIN work_feature f ON f.id = a.feature_id
+    WHERE a.id = ? AND a.feature_id = ? AND f.work_id = ?
+  `).get(attachmentId, featureId, workId) as AttachmentRow | undefined;
+}
+
+export function deleteFeatureAttachment(workId: string, featureId: string, attachmentId: string): Work | undefined {
+  const db = database();
+  let storedName: string | undefined;
+  const updated = transaction(db, () => {
+    const row = db.prepare(`
+      SELECT a.stored_name AS storedName
+      FROM work_feature_attachment a
+      JOIN work_feature f ON f.id = a.feature_id
+      WHERE a.id = ? AND a.feature_id = ? AND f.work_id = ?
+    `).get(attachmentId, featureId, workId) as { storedName: string } | undefined;
+    if (!row) return undefined;
+
+    db.prepare("DELETE FROM work_feature_attachment WHERE id = ? AND feature_id = ?").run(attachmentId, featureId);
+    const now = new Date().toISOString();
+    db.prepare("UPDATE work_feature SET updated_at = ? WHERE id = ?").run(now, featureId);
+    db.prepare("UPDATE work SET updated_at = ? WHERE id = ?").run(now, workId);
+    storedName = row.storedName;
+    return getWorkById(db, workId);
+  });
+  if (storedName) removeUploadedFile(storedName);
+  return updated;
 }
 
 export function deleteWork(id: string): boolean {
-  return database().prepare("DELETE FROM work WHERE id = ?").run(id).changes === 1;
+  const db = database();
+  const filesToRemove: string[] = [];
+  const deleted = transaction(db, () => {
+    const files = db.prepare(`
+      SELECT a.stored_name AS storedName
+      FROM work_feature_attachment a
+      JOIN work_feature f ON f.id = a.feature_id
+      WHERE f.work_id = ?
+    `).all(id) as Array<{ storedName: string }>;
+    for (const row of files) filesToRemove.push(row.storedName);
+    return db.prepare("DELETE FROM work WHERE id = ?").run(id).changes === 1;
+  });
+  if (deleted && filesToRemove.length > 0) removeUploadedFiles(filesToRemove);
+  return deleted;
 }
 
 function selectUserSummary(db: DatabaseSync, id?: string): UserSummary[] {

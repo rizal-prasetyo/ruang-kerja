@@ -28,6 +28,10 @@ export function missingFeature() {
   return json({ error: "Fitur ini sudah tidak tersedia." }, 404);
 }
 
+export function missingAttachment() {
+  return json({ error: "Berkas lampiran ini sudah tidak tersedia." }, 404);
+}
+
 export function missingClient() {
   return json({ error: "Client ini sudah tidak tersedia." }, 404);
 }
@@ -70,6 +74,23 @@ function parseClientId(raw: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
+function parseOptionalDate(raw: unknown, label: string): string | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== "string") {
+    throw new RequestError(`Masukkan ${label} yang valid.`);
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    throw new RequestError(`Masukkan ${label} yang valid.`);
+  }
+  const date = new Date(`${trimmed}T00:00:00Z`);
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== trimmed) {
+    throw new RequestError(`Masukkan ${label} yang valid.`);
+  }
+  return trimmed;
+}
+
 export function parseWork(value: Record<string, unknown>): WorkInput {
   const { status } = value;
   if (typeof value.title !== "string" || !value.title.trim() || value.title.trim().length > workLimits.title) {
@@ -81,16 +102,7 @@ export function parseWork(value: Record<string, unknown>): WorkInput {
   }
   if (!isStatus(status)) throw new RequestError("Pilih status pekerjaan yang tersedia.");
 
-  const dueDate = value.dueDate ?? null;
-  if (dueDate !== null) {
-    if (typeof dueDate !== "string" || !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
-      throw new RequestError("Masukkan tenggat yang valid.");
-    }
-    const date = new Date(`${dueDate}T00:00:00Z`);
-    if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== dueDate) {
-      throw new RequestError("Masukkan tenggat yang valid.");
-    }
-  }
+  const dueDate = parseOptionalDate(value.dueDate ?? null, "tenggat");
 
   const result: WorkInput = { title: value.title.trim(), notes: notes.trim(), status, dueDate };
   if ("clientId" in value && value.clientId !== undefined) {
@@ -125,7 +137,12 @@ export function parseFeature(value: Record<string, unknown>): WorkFeatureInput {
   if (!isStatus(status)) {
     throw new RequestError("Pilih status fitur yang tersedia.");
   }
-  return { title: value.title.trim(), notes: notes.trim(), status };
+  const startDate = "startDate" in value ? parseOptionalDate(value.startDate, "tanggal mulai fitur") : null;
+  const dueDate = "dueDate" in value ? parseOptionalDate(value.dueDate, "tenggat fitur") : null;
+  if (startDate && dueDate && startDate > dueDate) {
+    throw new RequestError("Tanggal mulai fitur tidak boleh lebih besar dari tenggat fitur.");
+  }
+  return { title: value.title.trim(), notes: notes.trim(), status, startDate, dueDate };
 }
 
 export function parseFeaturePatch(value: Record<string, unknown>): WorkFeaturePatch {
@@ -148,7 +165,22 @@ export function parseFeaturePatch(value: Record<string, unknown>): WorkFeaturePa
     }
     patch.status = value.status;
   }
-  if (patch.title === undefined && patch.notes === undefined && patch.status === undefined) {
+  if ("startDate" in value && value.startDate !== undefined) {
+    patch.startDate = parseOptionalDate(value.startDate, "tanggal mulai fitur");
+  }
+  if ("dueDate" in value && value.dueDate !== undefined) {
+    patch.dueDate = parseOptionalDate(value.dueDate, "tenggat fitur");
+  }
+  if (patch.startDate && patch.dueDate && patch.startDate > patch.dueDate) {
+    throw new RequestError("Tanggal mulai fitur tidak boleh lebih besar dari tenggat fitur.");
+  }
+  if (
+    patch.title === undefined &&
+    patch.notes === undefined &&
+    patch.status === undefined &&
+    patch.startDate === undefined &&
+    patch.dueDate === undefined
+  ) {
     throw new RequestError("Tidak ada perubahan fitur yang dikirim.");
   }
   return patch;

@@ -94,3 +94,18 @@ Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (6
 - [x] Daftar client terakhir dapat dibaca offline dari snapshot terakhir (`ruangkerja:clients-v1` + cache service worker `ruangkerja-shell-v5` untuk `/`, `/clients`, dan `/users`).
 
 Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (8/8 lulus: migrasi `v0/v1/v2/v3 → v4`, CRUD client, duplikasi `409`, larangan hapus client terpakai `409`, sinkronisasi nama pada pekerjaan, `POST/PUT/PATCH clientId`, dan halaman `/clients` `200`), audit nol kontrol HTML native di `src/components/*.tsx`, serta inspeksi tangkapan layar produksi pada `1440×900` dan `320×740` untuk Daftar, Master Client, Kanban, dan Timeline Card.
+
+## Tahap 9 · Tampilan Time Table (Gantt) dan berkas rujukan per fitur
+
+- [x] Tab tampilan **Timetable** tersedia di `/` sejajar **Daftar**, **Kanban**, dan **Timeline** (`?view=timetable`), dengan skala **Hari**, **Minggu**, dan **Bulan**, navigasi periode, serta garis penanda **Hari ini**.
+- [x] Setiap fitur mendukung tanggal mulai (`startDate`) dan tenggat (`dueDate`) opsional dengan validasi `startDate <= dueDate`.
+- [x] Baris proyek menampilkan rentang gabungan fitur-fiturnya (atau fallback tanggal dibuat/tenggat induk) dan dapat diperluas/dilipat untuk melihat sub-baris fitur; klik item membuka dialog detail/edit.
+- [x] Filter status, client, user, periode tanggal, dan pencarian berlaku di **Timetable**, tanpa overflow horizontal halaman pada `1440 px`, `390 px`, dan `320 px`.
+- [x] Setiap fitur tersimpan mendukung unggah banyak berkas gambar dan dokumen hingga **20 MB** per berkas di disk lokal (`data/uploads/` / `WORKLIST_UPLOAD_DIR`), serta menolak ekstensi executable berbahaya.
+- [x] Gambar raster dan PDF dapat dipratinjau aman (`nosniff`, `CSP: sandbox`); seluruh jenis dokumen dapat diunduh; berkas dapat dihapus setelah konfirmasi.
+- [x] Menghapus lampiran, fitur, atau pekerjaan induk turut menghapus berkas fisik dari disk lokal.
+- [x] Jumlah berkas rujukan tampil ringkas pada dialog pekerjaan, detail fitur (Daftar, Kanban, Timeline Card), dan **Timetable**; metadata tanggal & lampiran tetap terbaca offline.
+- [x] Migrasi database v0, v1, v2, v3, dan v4 ke v5 mempertahankan seluruh data sebelumnya.
+- [x] Mode **Layar penuh** tersedia pada toolbar `/` (berlaku untuk **Daftar**, **Kanban**, **Timetable**, dan **Timeline**, serta pratinjau gambar/PDF; mendukung `?fullscreen=1` dan `Escape` untuk keluar) yang menyembunyikan sidebar, topbar, hero, dan kartu ringkasan.
+
+Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (10/10 lulus: migrasi `v0/v1/v2/v3/v4 → v5`, validasi tanggal fitur, upload/preview/download/delete lampiran, header keamanan `nosniff`/`CSP: sandbox`/`Content-Disposition`, SVG dipaksa `attachment`, penolakan executable `.exe`/`.sh`, file kosong, dan >20 MB, serta cascade hapus file fisik), audit nol kontrol HTML native di `src/components/*.tsx`, serta inspeksi tangkapan layar produksi pada `1440×900`, `390×844`, dan `320×740` (Timetable Minggu/Hari/Bulan, dialog daftar berkas, pratinjau gambar `240×150`, editor fitur dengan berkas rujukan, dan Daftar diperluas; nol error konsol dan nol overflow horizontal).

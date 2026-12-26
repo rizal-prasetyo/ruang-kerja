@@ -11,6 +11,7 @@ import {
   type Client,
   type ClientInput,
   type ClientSummary,
+  type FeatureKind,
   type Status,
   type User,
   type UserInput,
@@ -72,6 +73,8 @@ type FeatureRow = {
   title: string;
   notes: string;
   status: Status;
+  kind: FeatureKind;
+  parentFeatureId: string | null;
   startDate: string | null;
   dueDate: string | null;
   sortOrder: number;
@@ -280,10 +283,19 @@ function migrateToV5(db: DatabaseSync) {
   `);
 }
 
+function migrateToV6(db: DatabaseSync) {
+  db.exec(`
+    ALTER TABLE work_feature ADD COLUMN kind TEXT NOT NULL DEFAULT 'feature' CHECK (kind IN ('feature', 'revision'));
+    ALTER TABLE work_feature ADD COLUMN parent_feature_id TEXT REFERENCES work_feature(id) ON DELETE SET NULL;
+    CREATE INDEX work_feature_by_parent ON work_feature(parent_feature_id);
+    PRAGMA user_version = 6;
+  `);
+}
+
 function migrate(db: DatabaseSync) {
   transaction(db, () => {
     let version = Number(db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
-    if (version === 5) return;
+    if (version === 6) return;
     if (version === 0) {
       migrateToV1(db);
       version = 1;
@@ -302,6 +314,10 @@ function migrate(db: DatabaseSync) {
     }
     if (version === 4) {
       migrateToV5(db);
+      version = 5;
+    }
+    if (version === 5) {
+      migrateToV6(db);
       return;
     }
     throw new Error("Unsupported Ruangkerja database version");
@@ -446,15 +462,17 @@ function hydrateWorkRows(db: DatabaseSync, rows: WorkRow[], singleWorkId?: strin
 
   const featureRows = (singleWorkId
     ? db.prepare(`
-        SELECT id, work_id AS workId, title, notes, status, start_date AS startDate, due_date AS dueDate,
-          sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt
+        SELECT id, work_id AS workId, title, notes, status, kind, parent_feature_id AS parentFeatureId,
+          start_date AS startDate, due_date AS dueDate, sort_order AS sortOrder,
+          created_at AS createdAt, updated_at AS updatedAt
         FROM work_feature
         WHERE work_id = ?
         ORDER BY sort_order, created_at, id
       `).all(singleWorkId)
     : db.prepare(`
-        SELECT id, work_id AS workId, title, notes, status, start_date AS startDate, due_date AS dueDate,
-          sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt
+        SELECT id, work_id AS workId, title, notes, status, kind, parent_feature_id AS parentFeatureId,
+          start_date AS startDate, due_date AS dueDate, sort_order AS sortOrder,
+          created_at AS createdAt, updated_at AS updatedAt
         FROM work_feature
         ORDER BY sort_order, created_at, id
       `).all()) as FeatureRow[];
@@ -537,16 +555,36 @@ export function listWork(): Work[] {
 }
 
 function syncWorkStatusFromFeatures(db: DatabaseSync, workId: string, now: string) {
-  const rows = db.prepare("SELECT status FROM work_feature WHERE work_id = ?").all(workId) as Array<{ status: Status }>;
+  const rows = db.prepare("SELECT status, kind FROM work_feature WHERE work_id = ?").all(workId) as Array<{ status: Status; kind: FeatureKind }>;
   const progress = deriveWorkProgress(rows);
   if (!progress) return;
   db.prepare("UPDATE work SET status = ?, updated_at = ? WHERE id = ?").run(progress.status, now, workId);
 }
 
+function assertValidParentFeature(
+  db: DatabaseSync,
+  workId: string,
+  parentFeatureId: string | null,
+  selfId?: string,
+) {
+  if (!parentFeatureId) return;
+  if (selfId && parentFeatureId === selfId) {
+    throw new RequestError("Revisi tidak dapat merujuk ke dirinya sendiri.");
+  }
+  const target = db.prepare("SELECT id, work_id AS workId, kind FROM work_feature WHERE id = ?")
+    .get(parentFeatureId) as { id: string; workId: string; kind: FeatureKind } | undefined;
+  if (!target || target.workId !== workId) {
+    throw new RequestError("Fitur asal yang dipilih tidak ditemukan pada pekerjaan ini.");
+  }
+  if (target.kind !== "feature") {
+    throw new RequestError("Revisi hanya dapat ditautkan ke fitur utama, bukan ke sesama revisi.");
+  }
+}
+
 function insertFeatures(db: DatabaseSync, workId: string, items: WorkFeatureInput[], now: string, startOrder = 0) {
   const insert = db.prepare(`
-    INSERT INTO work_feature (id, work_id, title, notes, status, start_date, due_date, sort_order, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO work_feature (id, work_id, title, notes, status, kind, parent_feature_id, start_date, due_date, sort_order, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   items.forEach((item, index) => {
     const startDate = item.startDate ?? null;
@@ -554,12 +592,17 @@ function insertFeatures(db: DatabaseSync, workId: string, items: WorkFeatureInpu
     if (startDate && dueDate && startDate > dueDate) {
       throw new RequestError("Tanggal mulai fitur tidak boleh lebih besar dari tenggat fitur.");
     }
+    const kind: FeatureKind = item.kind ?? "feature";
+    const parentFeatureId = kind === "revision" ? (item.parentFeatureId ?? null) : null;
+    assertValidParentFeature(db, workId, parentFeatureId);
     insert.run(
       crypto.randomUUID(),
       workId,
       item.title,
       item.notes ?? "",
       item.status ?? "todo",
+      kind,
+      parentFeatureId,
       startDate,
       dueDate,
       startOrder + index,
@@ -707,10 +750,20 @@ export function patchFeature(workId: string, featureId: string, patch: WorkFeatu
   const db = database();
   return transaction(db, () => {
     const existing = db.prepare(`
-      SELECT id, title, notes, status, start_date AS startDate, due_date AS dueDate
+      SELECT id, title, notes, status, kind, parent_feature_id AS parentFeatureId,
+        start_date AS startDate, due_date AS dueDate
       FROM work_feature WHERE id = ? AND work_id = ?
     `).get(featureId, workId) as
-      | { id: string; title: string; notes: string; status: Status; startDate: string | null; dueDate: string | null }
+      | {
+          id: string;
+          title: string;
+          notes: string;
+          status: Status;
+          kind: FeatureKind;
+          parentFeatureId: string | null;
+          startDate: string | null;
+          dueDate: string | null;
+        }
       | undefined;
     if (!existing) return undefined;
 
@@ -720,14 +773,35 @@ export function patchFeature(workId: string, featureId: string, patch: WorkFeatu
       throw new RequestError("Tanggal mulai fitur tidak boleh lebih besar dari tenggat fitur.");
     }
 
+    const nextKind: FeatureKind = patch.kind !== undefined ? patch.kind : existing.kind;
+    if (existing.kind === "feature" && nextKind === "revision") {
+      const childCount = Number(
+        (db.prepare("SELECT COUNT(*) AS count FROM work_feature WHERE parent_feature_id = ?").get(featureId) as { count: number }).count,
+      );
+      if (childCount > 0) {
+        throw new RequestError(
+          "Fitur ini tidak dapat diubah menjadi revisi karena masih dirujuk oleh item revisi lain.",
+          409,
+        );
+      }
+    }
+
+    const nextParentFeatureId = nextKind === "revision"
+      ? (patch.parentFeatureId !== undefined ? patch.parentFeatureId : existing.parentFeatureId)
+      : null;
+    assertValidParentFeature(db, workId, nextParentFeatureId, featureId);
+
     const now = new Date().toISOString();
     db.prepare(`
-      UPDATE work_feature SET title = ?, notes = ?, status = ?, start_date = ?, due_date = ?, updated_at = ?
+      UPDATE work_feature
+      SET title = ?, notes = ?, status = ?, kind = ?, parent_feature_id = ?, start_date = ?, due_date = ?, updated_at = ?
       WHERE id = ? AND work_id = ?
     `).run(
       patch.title ?? existing.title,
       patch.notes ?? existing.notes,
       patch.status ?? existing.status,
+      nextKind,
+      nextParentFeatureId,
       nextStart,
       nextDue,
       now,

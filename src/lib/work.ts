@@ -44,10 +44,24 @@ export type ClientSummary = Client & {
   canDelete: boolean;
 };
 
+export const featureKinds = ["feature", "revision"] as const;
+export type FeatureKind = (typeof featureKinds)[number];
+
+export const featureKindLabels: Record<FeatureKind, string> = {
+  feature: "Fitur",
+  revision: "Revisi",
+};
+
+export function isFeatureKind(value: unknown): value is FeatureKind {
+  return featureKinds.some((kind) => kind === value);
+}
+
 export type WorkFeatureInput = {
   title: string;
   notes?: string;
   status?: Status;
+  kind?: FeatureKind;
+  parentFeatureId?: string | null;
   startDate?: string | null;
   dueDate?: string | null;
 };
@@ -56,6 +70,8 @@ export type WorkFeaturePatch = {
   title?: string;
   notes?: string;
   status?: Status;
+  kind?: FeatureKind;
+  parentFeatureId?: string | null;
   startDate?: string | null;
   dueDate?: string | null;
 };
@@ -74,6 +90,8 @@ export type WorkFeature = {
   title: string;
   notes: string;
   status: Status;
+  kind: FeatureKind;
+  parentFeatureId: string | null;
   startDate: string | null;
   dueDate: string | null;
   attachments: WorkFeatureAttachment[];
@@ -90,6 +108,9 @@ export type FeatureProgress = {
   pending: number;
   todo: number;
   canceled: number;
+  featureTotal: number;
+  revisionTotal: number;
+  revisionOpen: number;
   percent: number;
   status: Status;
 };
@@ -146,10 +167,21 @@ export const workLimits = {
   attachmentBytes: 20 * 1024 * 1024,
 };
 
-export function deriveWorkProgress(features: ReadonlyArray<{ status: Status }>): FeatureProgress | null {
+export function deriveWorkProgress(features: ReadonlyArray<{ status: Status; kind?: FeatureKind }>): FeatureProgress | null {
   if (!features.length) return null;
   const counts = { todo: 0, doing: 0, pending: 0, done: 0, canceled: 0 };
-  for (const feature of features) counts[feature.status] += 1;
+  let featureTotal = 0;
+  let revisionTotal = 0;
+  let revisionOpen = 0;
+  for (const feature of features) {
+    counts[feature.status] += 1;
+    if (feature.kind === "revision") {
+      revisionTotal += 1;
+      if (feature.status !== "done" && feature.status !== "canceled") revisionOpen += 1;
+    } else {
+      featureTotal += 1;
+    }
+  }
 
   const total = features.length;
   const activeTotal = total - counts.canceled;
@@ -162,7 +194,7 @@ export function deriveWorkProgress(features: ReadonlyArray<{ status: Status }>):
   else if (counts.pending > 0) status = "pending";
   else status = "todo";
 
-  return { total, activeTotal, ...counts, percent, status };
+  return { total, activeTotal, ...counts, featureTotal, revisionTotal, revisionOpen, percent, status };
 }
 
 export function workFeatureProgressOf(work: Pick<Work, "features" | "featureProgress">): FeatureProgress | null {

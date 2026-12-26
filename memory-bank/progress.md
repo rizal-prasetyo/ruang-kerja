@@ -109,3 +109,13 @@ Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (8
 - [x] Mode **Layar penuh** tersedia pada toolbar `/` (berlaku untuk **Daftar**, **Kanban**, **Timetable**, dan **Timeline**, serta pratinjau gambar/PDF; mendukung `?fullscreen=1` dan `Escape` untuk keluar) yang menyembunyikan sidebar, topbar, hero, dan kartu ringkasan.
 
 Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (10/10 lulus: migrasi `v0/v1/v2/v3/v4 → v5`, validasi tanggal fitur, upload/preview/download/delete lampiran, header keamanan `nosniff`/`CSP: sandbox`/`Content-Disposition`, SVG dipaksa `attachment`, penolakan executable `.exe`/`.sh`, file kosong, dan >20 MB, serta cascade hapus file fisik), audit nol kontrol HTML native di `src/components/*.tsx`, serta inspeksi tangkapan layar produksi pada `1440×900`, `390×844`, dan `320×740` (Timetable Minggu/Hari/Bulan, dialog daftar berkas, pratinjau gambar `240×150`, editor fitur dengan berkas rujukan, dan Daftar diperluas; nol error konsol dan nol overflow horizontal).
+
+## Tahap 10 · Penanda `Fitur` dan `Revisi` pada daftar fitur
+
+- [x] Setiap item `work_feature` mendukung jenis `Fitur` (default) atau `Revisi` beserta tautan opsional ke fitur asal (`parentFeatureId`) pada pekerjaan yang sama.
+- [x] Menambah revisi aktif pada proyek berstatus `Selesai` otomatis menurunkan progres dan mengubah status proyek induk ke `Dikerjakan`.
+- [x] Validasi menolak penautan revisi ke pekerjaan lain, dirinya sendiri, atau sesama revisi (`HTTP 400`); menghapus fitur asal mengubah `parentFeatureId` revisi terkait menjadi `null`.
+- [x] Filter cepat `Semua / Fitur / Revisi` tersedia di editor dan detail fitur bila terdapat revisi, serta badge `Revisi` dan ringkasan revisi tampil di editor, detail fitur (Daftar/Kanban/Timeline Card), dan Timetable.
+- [x] Migrasi database v0–v5 ke v6 mempertahankan seluruh data fitur dan lampiran sebelumnya.
+
+Verifikasi dilakukan melalui `npm run typecheck`, `npm run build`, `npm test` (12/12 lulus: migrasi `v0–v5 → v6`, CRUD revisi, validasi lintas pekerjaan/diri sendiri/sesama revisi `400`, larangan ubah fitur yang masih dirujuk revisi `409`, pembukaan ulang otomatis `Selesai → Dikerjakan`, `ON DELETE SET NULL`), audit nol kontrol HTML native di `src/components/*.tsx`, serta inspeksi tangkapan layar produksi pada `1440×900` dan `320×740` (Daftar diperluas + filter `Revisi`, editor pekerjaan, Timetable layar penuh dengan badge `Rev`; nol error konsol dan nol overflow horizontal).

@@ -62,6 +62,7 @@ Ringkasan operasional berupa jumlah per status dan rasio selesai. Impor dan eksp
 7. Fitur dalam proyek/pekerjaan dengan 5 status yang sama serta sinkronisasi progres dan status otomatis ke pekerjaan induk.
 8. Master Client (`/clients`), pilihan client opsional pada pekerjaan/proyek, badge client, dan filter client lintas tampilan.
 9. Tampilan Time Table (Gantt), tanggal mulai/tenggat per fitur, dan unggah berkas dokumen/gambar rujukan per fitur.
+10. Penanda jenis item `Fitur` vs `Revisi` pada `work_feature` beserta opsional tautan fitur asal, filter cepat, dan penghitung revisi.
 
 ## 9. Timeline aktivitas pekerjaan
 
@@ -182,4 +183,17 @@ Sebagai pengguna, saya dapat mengunggah gambar maupun dokumen rujukan langsung p
 - Menghapus lampiran, fitur, atau pekerjaan induk turut menghapus berkas fisik yang terkait dari disk lokal.
 - Jumlah berkas rujukan tampil ringkas pada dialog pekerjaan, detail fitur (Daftar, Kanban, Timeline Card), dan **Timetable**.
 - Daftar metadata berkas terakhir tetap terbaca offline; unggah, hapus, dan unduh membutuhkan koneksi server.
+
+## 18. Penanda `Fitur` dan `Revisi` pada daftar fitur
+
+Sebagai pengguna, saya dapat menandai item sebagai **Revisi** (dan menautkannya ke fitur asal bila ada) tanpa menambah kolom status baru di Kanban agar poin revisi, tenggat, dan lampiran revisi tetap terpisah rapi.
+
+### Kriteria penerimaan
+
+- Setiap item pada daftar fitur mendukung jenis **`Fitur`** (default) atau **`Revisi`**, serta tautan opsional ke satu fitur utama pada pekerjaan yang sama (`parentFeatureId`).
+- Menambah revisi aktif pada proyek berstatus `Selesai` otomatis menurunkan persentase progres dan mengubah status proyek induk kembali ke `Dikerjakan`.
+- Menautkan revisi ke pekerjaan lain, dirinya sendiri, atau sesama revisi ditolak dengan HTTP `400`.
+- Menghapus fitur asal mengubah `parentFeatureId` revisi terkait menjadi `null` tanpa menghapus revisi.
+- Filter cepat **`Semua / Fitur / Revisi`** muncul di editor dan detail fitur ketika proyek memiliki revisi.
+- Badge **`Revisi`** dan ringkasan jumlah revisi tampil konsisten di editor, detail fitur (Daftar, Kanban, Timeline Card), dan **Timetable**.
 

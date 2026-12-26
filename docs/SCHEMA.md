@@ -42,6 +42,8 @@ erDiagram
     text title
     text notes
     text status
+    text kind
+    text parent_feature_id FK
     text start_date
     text due_date
     integer sort_order
@@ -91,8 +93,25 @@ type UserSummary = User & { workCount: number; historyCount: number; canDelete: 
 type Client = { id: string; name: string; createdAt: string; updatedAt: string };
 type ClientInput = { name: string };
 type ClientSummary = Client & { workCount: number; canDelete: boolean };
-type WorkFeatureInput = { title: string; notes?: string; status?: Status; startDate?: string | null; dueDate?: string | null };
-type WorkFeaturePatch = { title?: string; notes?: string; status?: Status; startDate?: string | null; dueDate?: string | null };
+type FeatureKind = "feature" | "revision";
+type WorkFeatureInput = {
+  title: string;
+  notes?: string;
+  status?: Status;
+  kind?: FeatureKind;
+  parentFeatureId?: string | null;
+  startDate?: string | null;
+  dueDate?: string | null;
+};
+type WorkFeaturePatch = {
+  title?: string;
+  notes?: string;
+  status?: Status;
+  kind?: FeatureKind;
+  parentFeatureId?: string | null;
+  startDate?: string | null;
+  dueDate?: string | null;
+};
 type WorkFeatureAttachment = {
   id: string;
   featureId: string;
@@ -106,6 +125,8 @@ type WorkFeature = {
   title: string;
   notes: string;
   status: Status;
+  kind: FeatureKind;
+  parentFeatureId: string | null;
   startDate: string | null;
   dueDate: string | null;
   attachments: WorkFeatureAttachment[];
@@ -121,6 +142,9 @@ type FeatureProgress = {
   pending: number;
   todo: number;
   canceled: number;
+  featureTotal: number;
+  revisionTotal: number;
+  revisionOpen: number;
   percent: number;
   status: Status;
 };

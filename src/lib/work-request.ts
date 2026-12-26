@@ -1,4 +1,4 @@
-import { isStatus, normalizeAssigneeIds, workLimits, type ClientInput, type UserInput, type WorkFeatureInput, type WorkFeaturePatch, type WorkInput, type WorkPatch } from "@/lib/work";
+import { isFeatureKind, isStatus, normalizeAssigneeIds, workLimits, type ClientInput, type UserInput, type WorkFeatureInput, type WorkFeaturePatch, type WorkInput, type WorkPatch } from "@/lib/work";
 
 export class RequestError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -125,6 +125,15 @@ export function parseWork(value: Record<string, unknown>): WorkInput {
   return result;
 }
 
+function parseParentFeatureId(raw: unknown): string | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== "string") {
+    throw new RequestError("Referensi fitur asal tidak valid.");
+  }
+  const trimmed = raw.trim();
+  return trimmed ? trimmed : null;
+}
+
 export function parseFeature(value: Record<string, unknown>): WorkFeatureInput {
   if (typeof value.title !== "string" || !value.title.trim() || value.title.trim().length > workLimits.featureTitle) {
     throw new RequestError(`Judul fitur wajib diisi, maksimal ${workLimits.featureTitle} karakter.`);
@@ -137,12 +146,19 @@ export function parseFeature(value: Record<string, unknown>): WorkFeatureInput {
   if (!isStatus(status)) {
     throw new RequestError("Pilih status fitur yang tersedia.");
   }
+  const kind = value.kind ?? "feature";
+  if (!isFeatureKind(kind)) {
+    throw new RequestError("Pilih jenis item yang tersedia (Fitur atau Revisi).");
+  }
+  const parentFeatureId = kind === "revision" && "parentFeatureId" in value
+    ? parseParentFeatureId(value.parentFeatureId)
+    : null;
   const startDate = "startDate" in value ? parseOptionalDate(value.startDate, "tanggal mulai fitur") : null;
   const dueDate = "dueDate" in value ? parseOptionalDate(value.dueDate, "tenggat fitur") : null;
   if (startDate && dueDate && startDate > dueDate) {
     throw new RequestError("Tanggal mulai fitur tidak boleh lebih besar dari tenggat fitur.");
   }
-  return { title: value.title.trim(), notes: notes.trim(), status, startDate, dueDate };
+  return { title: value.title.trim(), notes: notes.trim(), status, kind, parentFeatureId, startDate, dueDate };
 }
 
 export function parseFeaturePatch(value: Record<string, unknown>): WorkFeaturePatch {
@@ -165,6 +181,15 @@ export function parseFeaturePatch(value: Record<string, unknown>): WorkFeaturePa
     }
     patch.status = value.status;
   }
+  if ("kind" in value && value.kind !== undefined) {
+    if (!isFeatureKind(value.kind)) {
+      throw new RequestError("Pilih jenis item yang tersedia (Fitur atau Revisi).");
+    }
+    patch.kind = value.kind;
+  }
+  if ("parentFeatureId" in value && value.parentFeatureId !== undefined) {
+    patch.parentFeatureId = parseParentFeatureId(value.parentFeatureId);
+  }
   if ("startDate" in value && value.startDate !== undefined) {
     patch.startDate = parseOptionalDate(value.startDate, "tanggal mulai fitur");
   }
@@ -178,6 +203,8 @@ export function parseFeaturePatch(value: Record<string, unknown>): WorkFeaturePa
     patch.title === undefined &&
     patch.notes === undefined &&
     patch.status === undefined &&
+    patch.kind === undefined &&
+    patch.parentFeatureId === undefined &&
     patch.startDate === undefined &&
     patch.dueDate === undefined
   ) {

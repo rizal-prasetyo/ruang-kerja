@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef, useState, type FormEvent, type RefObject } from "react";
 import {
-  Building2, CalendarDays, Check, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, Layers, Lock, Paperclip, Plus, Trash2, X,
+  Building2, CalendarDays, Check, Circle, CircleCheck, CirclePause, CirclePlay, CircleX, FilePen, Layers, Lock, Paperclip, Plus, RotateCcw, Trash2, X,
 } from "lucide-react";
 import { FeatureAttachmentsSection } from "@/components/feature-attachments";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,7 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { UserAvatar } from "@/components/user-chips";
 import { formatShortDate } from "@/lib/date-filter";
 import {
@@ -25,6 +26,7 @@ import {
   statuses,
   workLimits,
   type ClientSummary,
+  type FeatureKind,
   type Status,
   type UserSummary,
   type Work,
@@ -41,11 +43,14 @@ type DraftFeature = {
   title: string;
   notes: string;
   status: Status;
+  kind: FeatureKind;
+  parentFeatureId: string | null;
   startDate: string | null;
   dueDate: string | null;
 };
 
 const NO_CLIENT = "__none__";
+const NO_PARENT_FEATURE = "__general__";
 
 type EditorProps = {
   work?: Work;
@@ -92,13 +97,18 @@ export function WorkEditor({
   const [newFeatureTitle, setNewFeatureTitle] = useState("");
   const [newFeatureNotes, setNewFeatureNotes] = useState("");
   const [newFeatureStatus, setNewFeatureStatus] = useState<Status>("todo");
+  const [newFeatureKind, setNewFeatureKind] = useState<FeatureKind>("feature");
+  const [newFeatureParentId, setNewFeatureParentId] = useState<string | null>(null);
   const [newFeatureStartDate, setNewFeatureStartDate] = useState<string | null>(null);
   const [newFeatureDueDate, setNewFeatureDueDate] = useState<string | null>(null);
   const [showNewDetails, setShowNewDetails] = useState(false);
   const [featureError, setFeatureError] = useState("");
+  const [featureKindFilter, setFeatureKindFilter] = useState<"all" | FeatureKind>("all");
   const [editingFeatureId, setEditingFeatureId] = useState<string | null>(null);
   const [editFeatureTitle, setEditFeatureTitle] = useState("");
   const [editFeatureNotes, setEditFeatureNotes] = useState("");
+  const [editFeatureKind, setEditFeatureKind] = useState<FeatureKind>("feature");
+  const [editFeatureParentId, setEditFeatureParentId] = useState<string | null>(null);
   const [editFeatureStartDate, setEditFeatureStartDate] = useState<string | null>(null);
   const [editFeatureDueDate, setEditFeatureDueDate] = useState<string | null>(null);
   const [openAttachmentIds, setOpenAttachmentIds] = useState<Set<string>>(() => new Set());
@@ -110,6 +120,12 @@ export function WorkEditor({
   const featureItems = isExisting ? savedFeatures : drafts;
   const featureProgress = deriveWorkProgress(featureItems);
   const hasFeatures = featureItems.length > 0;
+  const savedMainFeatures = savedFeatures.filter((f) => (f.kind ?? "feature") === "feature");
+  const featureNameById = new Map(savedFeatures.map((f) => [f.id, f.title]));
+  const hasRevisions = (featureProgress?.revisionTotal ?? 0) > 0;
+  const visibleFeatureItems = hasRevisions && featureKindFilter !== "all"
+    ? featureItems.filter((item) => (item.kind ?? "feature") === featureKindFilter)
+    : featureItems;
   const effectiveStatus = featureProgress ? featureProgress.status : manualStatus;
   const title = readOnly ? "Detail pekerjaan" : work ? "Edit pekerjaan" : "Tambah pekerjaan";
 
@@ -151,6 +167,8 @@ export function WorkEditor({
           title: cleanedTitle,
           notes: cleanedNotes,
           status: newFeatureStatus,
+          kind: newFeatureKind,
+          parentFeatureId: null,
           startDate: newFeatureStartDate,
           dueDate: newFeatureDueDate,
         },
@@ -158,6 +176,8 @@ export function WorkEditor({
       setNewFeatureTitle("");
       setNewFeatureNotes("");
       setNewFeatureStatus("todo");
+      setNewFeatureKind("feature");
+      setNewFeatureParentId(null);
       setNewFeatureStartDate(null);
       setNewFeatureDueDate(null);
       setShowNewDetails(false);
@@ -170,6 +190,8 @@ export function WorkEditor({
         title: cleanedTitle,
         notes: cleanedNotes,
         status: newFeatureStatus,
+        kind: newFeatureKind,
+        parentFeatureId: newFeatureKind === "revision" ? newFeatureParentId : null,
         startDate: newFeatureStartDate,
         dueDate: newFeatureDueDate,
       });
@@ -178,6 +200,8 @@ export function WorkEditor({
         setNewFeatureTitle("");
         setNewFeatureNotes("");
         setNewFeatureStatus("todo");
+        setNewFeatureKind("feature");
+        setNewFeatureParentId(null);
         setNewFeatureStartDate(null);
         setNewFeatureDueDate(null);
         setShowNewDetails(false);
@@ -217,6 +241,8 @@ export function WorkEditor({
     setEditingFeatureId(id);
     setEditFeatureTitle(item.title);
     setEditFeatureNotes(item.notes);
+    setEditFeatureKind(item.kind ?? "feature");
+    setEditFeatureParentId(item.parentFeatureId ?? null);
     setEditFeatureStartDate(item.startDate ?? null);
     setEditFeatureDueDate(item.dueDate ?? null);
     setFeatureError("");
@@ -239,7 +265,15 @@ export function WorkEditor({
       setDrafts((current) =>
         current.map((item) => (
           item.tempId === featureId
-            ? { ...item, title: cleanedTitle, notes: cleanedNotes, startDate: editFeatureStartDate, dueDate: editFeatureDueDate }
+            ? {
+                ...item,
+                title: cleanedTitle,
+                notes: cleanedNotes,
+                kind: editFeatureKind,
+                parentFeatureId: null,
+                startDate: editFeatureStartDate,
+                dueDate: editFeatureDueDate,
+              }
             : item
         )),
       );
@@ -250,6 +284,8 @@ export function WorkEditor({
       await onFeatureMutate("PATCH", work.id, featureId, {
         title: cleanedTitle,
         notes: cleanedNotes,
+        kind: editFeatureKind,
+        parentFeatureId: editFeatureKind === "revision" ? editFeatureParentId : null,
         startDate: editFeatureStartDate,
         dueDate: editFeatureDueDate,
       });
@@ -299,10 +335,11 @@ export function WorkEditor({
         assigneeIds: selectedIds,
         ...(!work && drafts.length > 0
           ? {
-              features: drafts.map(({ title: fTitle, notes, status, startDate: fStart, dueDate: fDue }) => ({
+              features: drafts.map(({ title: fTitle, notes, status, kind, startDate: fStart, dueDate: fDue }) => ({
                 title: fTitle,
                 notes,
                 status,
+                kind,
                 startDate: fStart,
                 dueDate: fDue,
               })),
@@ -494,7 +531,7 @@ export function WorkEditor({
               <div className="features-head">
                 <div id="features-group-label" className="features-title-row">
                   <Layers size={15} aria-hidden="true" />
-                  <span>Fitur proyek <small>Opsional · sinkron otomatis</small></span>
+                  <span>Fitur & revisi <small>Opsional · sinkron otomatis</small></span>
                 </div>
                 {featureProgress && (
                   <Badge className={`features-summary-badge tone-${featureProgress.status}`}>
@@ -505,6 +542,22 @@ export function WorkEditor({
                 )}
               </div>
 
+              {featureProgress && hasRevisions && (
+                <ToggleGroup
+                  type="single"
+                  value={featureKindFilter}
+                  onValueChange={(next) => {
+                    if (next === "all" || next === "feature" || next === "revision") setFeatureKindFilter(next);
+                  }}
+                  aria-label="Filter daftar fitur dan revisi"
+                  className="feature-kind-filter"
+                >
+                  <ToggleGroupItem value="all">Semua ({featureProgress.total})</ToggleGroupItem>
+                  <ToggleGroupItem value="feature">Fitur ({featureProgress.featureTotal})</ToggleGroupItem>
+                  <ToggleGroupItem value="revision">Revisi ({featureProgress.revisionTotal})</ToggleGroupItem>
+                </ToggleGroup>
+              )}
+
               {featureProgress && (
                 <div className="features-progress-wrap">
                   <Progress value={featureProgress.percent} aria-label={`Progres fitur ${featureProgress.percent}%`} />
@@ -514,13 +567,18 @@ export function WorkEditor({
                 </div>
               )}
 
-              {featureItems.length > 0 && (
+              {visibleFeatureItems.length > 0 && (
                 <ul className="features-list">
-                  {featureItems.map((item) => {
+                  {visibleFeatureItems.map((item) => {
                     const isSaved = "id" in item;
                     const id = isSaved ? item.id : item.tempId;
                     const Icon = statusIcons[item.status];
+                    const isRevision = item.kind === "revision";
+                    const parentTitle = isRevision && item.parentFeatureId
+                      ? featureNameById.get(item.parentFeatureId)
+                      : undefined;
                     const isEditing = editingFeatureId === id;
+                    const hasLinkedRevisions = isSaved && savedFeatures.some((f) => f.parentFeatureId === id);
                     const attCount = isSaved ? (item.attachments?.length ?? 0) : 0;
                     const attOpen = isSaved && openAttachmentIds.has(id);
                     const dateLabel = item.startDate && item.dueDate
@@ -537,12 +595,48 @@ export function WorkEditor({
                       <li key={id} className={`feature-row${isEditing ? " is-editing" : ""}${attOpen ? " has-attachments-open" : ""}`}>
                         {isEditing ? (
                           <div className="feature-edit-form">
+                            <div className="feature-edit-kind-row">
+                              <ToggleGroup
+                                type="single"
+                                value={editFeatureKind}
+                                onValueChange={(next) => {
+                                  if (next === "feature" || next === "revision") {
+                                    setEditFeatureKind(next);
+                                    if (next === "feature") setEditFeatureParentId(null);
+                                  }
+                                }}
+                                aria-label="Jenis item"
+                                className="feature-kind-toggle"
+                              >
+                                <ToggleGroupItem value="feature">Fitur</ToggleGroupItem>
+                                <ToggleGroupItem value="revision" disabled={hasLinkedRevisions}>Revisi</ToggleGroupItem>
+                              </ToggleGroup>
+                              {editFeatureKind === "revision" && isSaved && savedMainFeatures.length > 0 && (
+                                <Select
+                                  value={editFeatureParentId ?? NO_PARENT_FEATURE}
+                                  onValueChange={(value) => setEditFeatureParentId(value === NO_PARENT_FEATURE ? null : value)}
+                                  disabled={saving || readOnly}
+                                >
+                                  <SelectTrigger className="feature-parent-select" aria-label="Revisi untuk fitur">
+                                    <SelectValue placeholder="Pilih fitur asal" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value={NO_PARENT_FEATURE}>Umum (proyek)</SelectItem>
+                                    {savedMainFeatures
+                                      .filter((f) => f.id !== id)
+                                      .map((f) => (
+                                        <SelectItem key={f.id} value={f.id}>{f.title}</SelectItem>
+                                      ))}
+                                  </SelectContent>
+                                </Select>
+                              )}
+                            </div>
                             <Input
                               aria-label="Edit judul fitur"
                               value={editFeatureTitle}
                               onChange={(event) => setEditFeatureTitle(event.target.value)}
                               maxLength={workLimits.featureTitle}
-                              placeholder="Judul fitur"
+                              placeholder={editFeatureKind === "revision" ? "Judul revisi" : "Judul fitur"}
                               disabled={saving || readOnly}
                             />
                             <Input
@@ -578,7 +672,7 @@ export function WorkEditor({
                                 Batal
                               </Button>
                               <Button size="sm" onClick={() => void saveEditFeature(id)} disabled={saving}>
-                                <Check size={14} aria-hidden="true" />Simpan fitur
+                                <Check size={14} aria-hidden="true" />Simpan
                               </Button>
                             </div>
                           </div>
@@ -586,7 +680,18 @@ export function WorkEditor({
                           <>
                             <div className="feature-row-main">
                               <div className="feature-row-info">
-                                <span className="feature-row-title">{item.title}</span>
+                                <div className="feature-row-title-wrap">
+                                  <span className="feature-row-title">{item.title}</span>
+                                  {isRevision && (
+                                    <Badge className="revision-badge">
+                                      <RotateCcw size={10} aria-hidden="true" />
+                                      <span>Revisi</span>
+                                    </Badge>
+                                  )}
+                                </div>
+                                {parentTitle && (
+                                  <span className="feature-parent-ref">Revisi untuk: {parentTitle}</span>
+                                )}
                                 {item.notes && <span className="feature-row-notes">{item.notes}</span>}
                                 <div className="feature-row-meta">
                                   {dateLabel && (
@@ -690,11 +795,45 @@ export function WorkEditor({
 
               {!readOnly && (
                 <div className="feature-add-box">
+                  <div className="feature-add-kind-row">
+                    <ToggleGroup
+                      type="single"
+                      value={newFeatureKind}
+                      onValueChange={(next) => {
+                        if (next === "feature" || next === "revision") {
+                          setNewFeatureKind(next);
+                          if (next === "feature") setNewFeatureParentId(null);
+                        }
+                      }}
+                      aria-label="Jenis item baru"
+                      className="feature-kind-toggle"
+                    >
+                      <ToggleGroupItem value="feature">Fitur</ToggleGroupItem>
+                      <ToggleGroupItem value="revision">Revisi</ToggleGroupItem>
+                    </ToggleGroup>
+                    {newFeatureKind === "revision" && work && savedMainFeatures.length > 0 && (
+                      <Select
+                        value={newFeatureParentId ?? NO_PARENT_FEATURE}
+                        onValueChange={(value) => setNewFeatureParentId(value === NO_PARENT_FEATURE ? null : value)}
+                        disabled={saving}
+                      >
+                        <SelectTrigger className="feature-parent-select" aria-label="Revisi untuk fitur">
+                          <SelectValue placeholder="Pilih fitur asal" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NO_PARENT_FEATURE}>Umum (proyek)</SelectItem>
+                          {savedMainFeatures.map((f) => (
+                            <SelectItem key={f.id} value={f.id}>{f.title}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
                   <div className="feature-add-row">
                     <Input
                       ref={newFeatureInput}
-                      aria-label="Judul fitur baru"
-                      placeholder="Tambah fitur baru…"
+                      aria-label={newFeatureKind === "revision" ? "Judul revisi baru" : "Judul fitur baru"}
+                      placeholder={newFeatureKind === "revision" ? "Tambah poin revisi…" : "Tambah fitur baru…"}
                       value={newFeatureTitle}
                       onChange={(event) => setNewFeatureTitle(event.target.value)}
                       onKeyDown={(event) => {

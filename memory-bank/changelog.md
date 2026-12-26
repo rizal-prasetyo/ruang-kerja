@@ -1,5 +1,7 @@
 # Catatan perubahan
 
+Pembaruan menambah penanda jenis item `Fitur` vs `Revisi` pada `work_feature` (skema SQLite v6, RFC-008), tautan opsional ke fitur asal (`parent_feature_id`), filter cepat `Semua / Fitur / Revisi`, badge `Revisi`, dan ringkasan revisi aktif di editor, detail fitur, serta Timetable.
+
 Pembaruan menambah tampilan Time Table (Gantt) dengan skala Hari/Minggu/Bulan (`?view=timetable`), tanggal mulai & tenggat opsional per fitur, serta unggah berkas gambar dan dokumen rujukan per fitur hingga 20 MB di disk lokal `data/uploads/` (`work_feature_attachment`, skema SQLite v5, RFC-007).
 
 Pembaruan menambah Master Client (`/clients`) tanpa login, pilihan client opsional pada pekerjaan (`work.client_id`, skema SQLite v4), badge client di Daftar/Kanban/Timeline Card, dan filter client lintas tampilan.

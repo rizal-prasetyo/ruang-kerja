@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import {
   AlertCircle, Building2, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Circle, CircleCheck,
-  CirclePause, CirclePlay, CircleX, Paperclip,
+  CirclePause, CirclePlay, CircleX, Paperclip, RotateCcw,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -452,6 +452,11 @@ export function WorkTimetable({
                               <Paperclip size={10} aria-hidden="true" />{totalAttachments}
                             </span>
                           )}
+                          {progress && progress.revisionTotal > 0 && (
+                            <span className="timetable-rev-count" title={`${progress.revisionTotal} revisi`}>
+                              <RotateCcw size={10} aria-hidden="true" />{progress.revisionTotal}
+                            </span>
+                          )}
                         </span>
                       </Button>
                     </div>
@@ -509,6 +514,7 @@ export function WorkTimetable({
                       ? computeBarPlacement(fRange.start, fRange.end, windowStart, windowEnd, columns)
                       : null;
                     const FIcon = statusIcons[feature.status];
+                    const isRevision = feature.kind === "revision";
                     const attCount = feature.attachments?.length ?? 0;
 
                     return (
@@ -520,7 +526,15 @@ export function WorkTimetable({
                             className="timetable-item-btn is-feature"
                             onClick={(event) => onOpen(item, event.currentTarget)}
                           >
-                            <span className="timetable-item-title" title={feature.title}>{feature.title}</span>
+                            <span className="timetable-item-title-row">
+                              <span className="timetable-item-title" title={feature.title}>{feature.title}</span>
+                              {isRevision && (
+                                <Badge className="revision-badge is-micro" title="Revisi">
+                                  <RotateCcw size={9} aria-hidden="true" />
+                                  <span>Rev</span>
+                                </Badge>
+                              )}
+                            </span>
                             <span className="timetable-item-meta">
                               <span className={`timetable-status-dot tone-${feature.status}`} aria-hidden="true">
                                 <FIcon size={10} />

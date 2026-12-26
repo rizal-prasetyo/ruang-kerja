@@ -296,7 +296,7 @@ test("migrates v0 database, manages master users, multi-assignees, and activity 
 
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 5);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 6);
       assert.equal(db.prepare("SELECT count(*) AS total FROM users").get().total, 0);
       assert.equal(db.prepare("SELECT count(*) AS total FROM clients").get().total, 0);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_activity").get().total, 0);
@@ -440,7 +440,7 @@ test("migrates v2 database to v3 and auto-syncs project progress and status from
 
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 5);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 6);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature").get().total, 0);
     } finally {
       db.close();
@@ -514,7 +514,7 @@ test("manages master clients, assignment on work, rename sync, and delete guard"
 
     const db = new DatabaseSync(path, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 5);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 6);
       assert.equal(db.prepare("SELECT count(*) AS total FROM clients").get().total, 0);
     } finally {
       db.close();
@@ -719,9 +719,100 @@ test("migrates v4 to v5, validates feature dates, and manages secure feature att
 
     const db = new DatabaseSync(dbPath, { readOnly: true });
     try {
-      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 5);
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 6);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature").get().total, 0);
       assert.equal(db.prepare("SELECT count(*) AS total FROM work_feature_attachment").get().total, 0);
+    } finally {
+      db.close();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("supports feature vs revision kinds, parent linking, progress auto-reopen, and SET NULL on parent delete", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ruangkerja-v6-test-"));
+  const dbPath = join(dir, "work.sqlite");
+
+  try {
+    await t.test("revision CRUD, validation, auto-reopen from done, ON DELETE SET NULL", async (t) => {
+      const base = await startServer(dbPath, t);
+      const workUrl = `${base}/api/work`;
+
+      const p1 = await write(workUrl, "POST", {
+        title: "Website Perusahaan",
+        status: "done",
+        features: [{ title: "Halaman Beranda", status: "done" }],
+      }, 201);
+      const p2 = await write(workUrl, "POST", {
+        title: "Proyek Lain",
+        status: "todo",
+        features: [{ title: "Fitur Lain", status: "todo" }],
+      }, 201);
+
+      const fMain = p1.features[0];
+      assert.equal(fMain.kind, "feature");
+      assert.equal(fMain.parentFeatureId, null);
+      assert.equal(p1.status, "done");
+      assert.equal(p1.featureProgress.percent, 100);
+      assert.equal(p1.featureProgress.featureTotal, 1);
+      assert.equal(p1.featureProgress.revisionTotal, 0);
+
+      const featUrl = `${workUrl}/${p1.id}/features`;
+
+      // Reject cross-work parent reference
+      await write(featUrl, "POST", {
+        title: "Revisi salah proyek",
+        kind: "revision",
+        parentFeatureId: p2.features[0].id,
+      }, 400);
+
+      // Add revision linked to fMain on completed project -> auto-reopens parent to doing (50%)
+      let state = await write(featUrl, "POST", {
+        title: "Perbaiki kontras tombol hero",
+        kind: "revision",
+        parentFeatureId: fMain.id,
+        status: "todo",
+      }, 201);
+      const r1 = state.features[1];
+      assert.equal(r1.kind, "revision");
+      assert.equal(r1.parentFeatureId, fMain.id);
+      assert.equal(state.status, "doing");
+      assert.equal(state.featureProgress.percent, 50);
+      assert.equal(state.featureProgress.featureTotal, 1);
+      assert.equal(state.featureProgress.revisionTotal, 1);
+      assert.equal(state.featureProgress.revisionOpen, 1);
+
+      // Reject revision linking to another revision or to itself
+      await write(featUrl, "POST", {
+        title: "Sub revisi",
+        kind: "revision",
+        parentFeatureId: r1.id,
+      }, 400);
+      await write(`${featUrl}/${r1.id}`, "PATCH", { parentFeatureId: r1.id }, 400);
+
+      // Reject turning a parent feature with linked revisions into a revision (409)
+      await write(`${featUrl}/${fMain.id}`, "PATCH", { kind: "revision" }, 409);
+
+      // Mark revision done -> parent returns to done (100%), revisionOpen becomes 0
+      state = await write(`${featUrl}/${r1.id}`, "PATCH", { status: "done" });
+      assert.equal(state.status, "done");
+      assert.equal(state.featureProgress.percent, 100);
+      assert.equal(state.featureProgress.revisionOpen, 0);
+
+      // Deleting parent feature sets child revision's parentFeatureId to null (keeps revision!)
+      const delRes = await fetch(`${featUrl}/${fMain.id}`, { method: "DELETE" });
+      assert.equal(delRes.status, 200);
+      state = await delRes.json();
+      assert.equal(state.features.length, 1);
+      assert.equal(state.features[0].id, r1.id);
+      assert.equal(state.features[0].kind, "revision");
+      assert.equal(state.features[0].parentFeatureId, null);
+    });
+
+    const db = new DatabaseSync(dbPath, { readOnly: true });
+    try {
+      assert.equal(db.prepare("PRAGMA user_version").get().user_version, 6);
     } finally {
       db.close();
     }
